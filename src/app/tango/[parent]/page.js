@@ -3,8 +3,9 @@
 // Server Component, ISR 1hr, pre-rendered via generateStaticParams
 // Slugs are server-computed by Fulton's geo-summary — never roll your own
 
-import Link from 'next/link';
-import { Box, Container, Typography, Grid, Card, CardContent, Button, Chip } from '@mui/material';
+import { Box, Container, Typography, Grid, CardContent, Chip } from '@mui/material';
+import LinkButton from '@/components/UI/LinkButton';
+import LinkCard from '@/components/UI/LinkCard';
 import PlaceIcon from '@mui/icons-material/Place';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { getApiBaseUrl } from '@/utils/apiUrlResolver';
@@ -117,9 +118,9 @@ export default async function ParentPage({ params }) {
         <Typography variant="h6" color="text.secondary" sx={{ mb: 2 }}>
           {totalEvents} upcoming events across {cities.length} {cities.length === 1 ? 'city' : 'cities'}
         </Typography>
-        <Button component={Link} href="/calendar" variant="contained" startIcon={<CalendarMonthIcon />} size="large">
+        <LinkButton href="/calendar" variant="contained" startIcon={<CalendarMonthIcon />} size="large">
           Browse Full Calendar
-        </Button>
+        </LinkButton>
       </Box>
 
       <Typography variant="h5" fontWeight="bold" gutterBottom sx={{ mb: 2 }}>
@@ -128,7 +129,7 @@ export default async function ParentPage({ params }) {
       <Grid container spacing={2} sx={{ mb: 5 }}>
         {cities.sort((a, b) => b.futureEventCount - a.futureEventCount).map((city) => (
           <Grid item xs={6} sm={4} md={3} key={city.cityId}>
-            <Card component={Link} href={`/tango/${params.parent}/${city.citySlug}`}
+            <LinkCard href={`/tango/${params.parent}/${city.citySlug}`}
               sx={{ textDecoration: 'none', '&:hover': { boxShadow: 3 } }}>
               <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
@@ -137,7 +138,7 @@ export default async function ParentPage({ params }) {
                 </Box>
                 <PlaceIcon color="primary" fontSize="small" />
               </CardContent>
-            </Card>
+            </LinkCard>
           </Grid>
         ))}
       </Grid>
@@ -158,9 +159,9 @@ export default async function ParentPage({ params }) {
               </Box>
             ))}
           </Box>
-          <Button component={Link} href="/calendar" variant="outlined">
+          <LinkButton href="/calendar" variant="outlined">
             See all {parentName} tango events →
-          </Button>
+          </LinkButton>
         </>
       )}
 

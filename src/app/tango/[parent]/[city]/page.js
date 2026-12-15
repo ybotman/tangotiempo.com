@@ -4,8 +4,9 @@
 // Data: Fulton's /api/seo/city-page endpoint (single fetch, pre-assembled)
 // Server Component, ISR 1hr, generateStaticParams from geo-summary
 
-import Link from 'next/link';
-import { Box, Container, Typography, Button, Chip, Avatar, Grid, Card, CardContent } from '@mui/material';
+import { Box, Container, Typography, Chip, Avatar, Grid, Card, CardContent } from '@mui/material';
+import LinkButton from '@/components/UI/LinkButton';
+import LinkBox from '@/components/UI/LinkBox';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import PersonIcon from '@mui/icons-material/Person';
 import PlaceIcon from '@mui/icons-material/Place';
@@ -185,8 +186,7 @@ export default async function CityPage({ params }) {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
               Milongas, practicas, classes and more — updated daily
             </Typography>
-            <Button
-              component={Link}
+            <LinkButton
               href={calendarUrl}
               variant="contained"
               size="large"
@@ -215,7 +215,7 @@ export default async function CityPage({ params }) {
                   IN {city.cityName.toUpperCase()}
                 </Box>
               </Box>
-            </Button>
+            </LinkButton>
           </Box>
 
           {/* Adaptive CTA block */}
@@ -223,15 +223,15 @@ export default async function CityPage({ params }) {
             <Typography variant="h6" fontWeight="bold" gutterBottom>{cta.headline}</Typography>
             <Typography variant="body1" sx={{ mb: 2, opacity: 0.9 }}>{cta.body}</Typography>
             {isAcquisition ? (
-              <Button component={Link} href={cta.applyPath} variant="contained"
+              <LinkButton href={cta.applyPath} variant="contained"
                 sx={{ bgcolor: 'white', color: 'primary.main', '&:hover': { bgcolor: 'grey.100' } }}>
                 {cta.applyLabel}
-              </Button>
+              </LinkButton>
             ) : (
-              <Button component={Link} href={cta.loginPath} variant="contained"
+              <LinkButton href={cta.loginPath} variant="contained"
                 sx={{ bgcolor: 'white', color: 'primary.main', '&:hover': { bgcolor: 'grey.100' } }}>
                 {cta.loginLabel}
-              </Button>
+              </LinkButton>
             )}
           </Box>
 
@@ -267,7 +267,7 @@ export default async function CityPage({ params }) {
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
                 {topOrganizers.map((org) => (
-                  <Box key={org.organizerId} component={Link} href={`/organizers/${(org.shortName || '').toLowerCase()}`}
+                  <LinkBox key={org.organizerId} href={`/organizers/${(org.shortName || '').toLowerCase()}`}
                     sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none', color: 'inherit',
                       p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1,
                       '&:hover': { bgcolor: 'action.hover' } }}>
@@ -280,7 +280,7 @@ export default async function CityPage({ params }) {
                         <Typography variant="caption" color="text.secondary">{org.eventCount} events</Typography>
                       )}
                     </Box>
-                  </Box>
+                  </LinkBox>
                 ))}
               </Box>
             </Box>
@@ -318,7 +318,7 @@ export default async function CityPage({ params }) {
               <CardContent>
                 <Typography variant="h6" fontWeight="bold" gutterBottom>Tango Nearby</Typography>
                 {nearbyCities.map((nc) => (
-                  <Box key={nc.cityId} component={Link}
+                  <LinkBox key={nc.cityId}
                     href={`/tango/${nc.parentSlug || params.parent}/${nc.citySlug}`}
                     sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                       py: 1, textDecoration: 'none', color: 'inherit', '&:hover': { color: 'primary.main' } }}>
@@ -327,7 +327,7 @@ export default async function CityPage({ params }) {
                       <Typography variant="body2">{nc.cityName}</Typography>
                     </Box>
                     <Typography variant="caption" color="text.secondary">{Math.round(nc.distanceMiles)} mi</Typography>
-                  </Box>
+                  </LinkBox>
                 ))}
               </CardContent>
             </Card>
@@ -339,9 +339,9 @@ export default async function CityPage({ params }) {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
               Share TangoTiempo with your local tango community.
             </Typography>
-            <Button component={Link} href="/calendar" size="small" variant="outlined" fullWidth>
+            <LinkButton href="/calendar" size="small" variant="outlined" fullWidth>
               Find Events Near Me
-            </Button>
+            </LinkButton>
           </Box>
         </Grid>
       </Grid>

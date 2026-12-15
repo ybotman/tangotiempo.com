@@ -7,6 +7,11 @@
 
 import { RRule } from 'rrule';
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 /**
  * Find the first instance of an event in [fromMs, toMs].
@@ -26,7 +31,7 @@ export function firstInstanceInWindow(e, fromMs, toMs) {
   try {
     const rruleStr = e.recurrenceRule.includes('DTSTART')
       ? e.recurrenceRule
-      : `DTSTART:${dayjs(baseStart).utc().format('YYYYMMDDTHHmmss')}Z\nRRULE:${e.recurrenceRule.replace(/^RRULE:/, '')}`;
+      : `DTSTART:${(e.venueTimezone ? dayjs(baseStart).tz(e.venueTimezone) : dayjs(baseStart)).format('YYYYMMDDTHHmmss')}\nRRULE:${e.recurrenceRule.replace(/^RRULE:/, '')}`;
     const rule = RRule.fromString(rruleStr);
     const instances = rule.between(new Date(fromMs), new Date(toMs), true);
     return instances.length ? instances[0] : null;

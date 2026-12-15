@@ -1,6 +1,5 @@
 import React, { useEffect, useContext, useState, useMemo } from 'react';
-import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Collapse, Tooltip } from '@mui/material';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Tooltip } from '@mui/material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -633,35 +632,8 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
           </FormControl>
         </Grid>
 
-        {/* TIEMPO-446: forBeginners — organizer-authoritative flag.
-            beginnerFriendly is classifier-only and no longer shown here. */}
-        <Grid item xs={12} md={6}>
-          <Collapse in={FOR_BEGINNERS_ELIGIBLE.has(eventData.categoryFirst)} timeout={150}>
-            <FormControl fullWidth>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={Boolean(eventData.forBeginners)}
-                      onChange={(e) => setEventData(prevData => ({ ...prevData, forBeginners: e.target.checked }))}
-                    />
-                  }
-                  label="Beginner-only event"
-                />
-                <Tooltip
-                  arrow
-                  title="Marks this event as beginner-only. It will appear in the Beginner tab and be excluded from the main calendar."
-                >
-                  <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
-                </Tooltip>
-              </Box>
-              <Typography variant="caption" color="textSecondary" sx={{ ml: 4, mt: -0.5 }}>
-                Appears in the Beginner tab only — not shown in the main calendar.
-              </Typography>
-            </FormControl>
-          </Collapse>
-        </Grid>
       </Grid>
+      {/* forBeginners + beginnerFriendly moved to Other tab (Categories & Audience) */}
 
       {/* Description Input */}
       <FormControl fullWidth sx={{ mt: 2 }}>

@@ -4,22 +4,13 @@ const apiBackendUrl = afEnabled
   ? (process.env.NEXT_PUBLIC_AF_URL || 'http://localhost:7071')
   : (process.env.NEXT_PUBLIC_BE_URL || 'http://localhost:3010');
 
+console.log('API Backend:', afEnabled ? 'Azure Functions' : 'Express BE');
+console.log('API URL:', apiBackendUrl);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Webpack configuration for custom logging
-  webpack: (config, { buildId, dev, isServer }) => {
-    // Log the public environment variables
-    console.log('API Backend:', afEnabled ? 'Azure Functions' : 'Express BE');
-    console.log('API URL:', apiBackendUrl);
-
-    // Log build-specific information
-    console.log('Build ID:', buildId);
-    console.log('Development Mode:', dev);
-    console.log('Server Build:', isServer);
-
-    // Return the modified config
-    return config;
-  },
+  // Turbopack is default in Next 16; no webpack config needed (was logging-only)
+  turbopack: {},
 
   // Updated image configuration to allow external images including Azure Blob Storage
   images: {
