@@ -1,6 +1,5 @@
 import React, { useEffect, useContext, useState, useMemo } from 'react';
-import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Collapse, Tooltip } from '@mui/material';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Tooltip } from '@mui/material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -14,12 +13,16 @@ import VenueModal from '@/components/Modals/Venues/VenueModal'; // TIEMPO-290: I
 import SeriesDetectionHint from '@/components/Modals/CreateEvents/SeriesDetectionHint'; // TIEMPO-409: SAS-FTPNTD hint
 import PropTypes from 'prop-types';
 
-// TIEMPO-408 / Thread 1 sign-off (2026-04-18): strict gate eligible categories.
-const FOR_BEGINNERS_ELIGIBLE = new Set(['Class', 'Workshop', 'DayWorkshop', 'Festival']);
+// TIEMPO-408 strict gate, aligned with BE TIEMPO-440 / CALBEAF-154.
+// BE BEGINNER_ELIGIBLE_CATEGORIES = ['Class', 'Workshop']. Festival dropped
+// (BE never had it); DayWorkshop dropped (deprecated — Workshop covers both
+// short and long durations now).
+const FOR_BEGINNERS_ELIGIBLE = new Set(['Class', 'Workshop']);
 
 const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, organizer = null, onTimeModified = null }) => {
   const allCategories = useCategories(); // Fetch categories
-  // TIEMPO-291: Filter out DayWorkshop (replaced by Encuentro), Trip, and Unknown
+  // TIEMPO-440: Filter out DayWorkshop (deprecated — Workshop covers both
+  // short and long durations), Trip, and Unknown.
   const categories = useMemo(() =>
     allCategories.filter(cat =>
       cat.categoryName !== 'DayWorkshop' &&
@@ -629,54 +632,8 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
           </FormControl>
         </Grid>
 
-        {/* TIEMPO-401: Beginner-friendly flag (gates Beginner UX mode) */}
-        <Grid item xs={12} md={6}>
-          <FormControl fullWidth>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={Boolean(eventData.beginnerFriendly)}
-                  onChange={(e) => setEventData(prevData => ({ ...prevData, beginnerFriendly: e.target.checked }))}
-                />
-              }
-              label="Beginner-friendly event"
-            />
-            <Typography variant="caption" color="textSecondary" sx={{ ml: 4, mt: -0.5 }}>
-              Check if someone with zero tango experience can show up and feel welcome.
-            </Typography>
-          </FormControl>
-        </Grid>
-
-        {/* TIEMPO-408 (provisional pre-TIEMPO-405): forBeginners toggle with
-            strict client-side gate (Class/Workshop/DayWorkshop/Festival).
-            Server rejection path follows when Fulton's bulk-enrich endpoint ships. */}
-        <Grid item xs={12} md={6}>
-          <Collapse in={FOR_BEGINNERS_ELIGIBLE.has(eventData.categoryFirst)} timeout={150}>
-            <FormControl fullWidth>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={Boolean(eventData.forBeginners)}
-                      onChange={(e) => setEventData(prevData => ({ ...prevData, forBeginners: e.target.checked }))}
-                    />
-                  }
-                  label="This event is designed for beginners"
-                />
-                <Tooltip
-                  arrow
-                  title="Available for Classes, Workshops, and beginner-targeted Festivals. Switches off automatically if you change to a different category."
-                >
-                  <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
-                </Tooltip>
-              </Box>
-              <Typography variant="caption" color="textSecondary" sx={{ ml: 4, mt: -0.5 }}>
-                Shown on the Beginner tab. Removed from the main (Local) calendar.
-              </Typography>
-            </FormControl>
-          </Collapse>
-        </Grid>
       </Grid>
+      {/* forBeginners + beginnerFriendly moved to Other tab (Categories & Audience) */}
 
       {/* Description Input */}
       <FormControl fullWidth sx={{ mt: 2 }}>

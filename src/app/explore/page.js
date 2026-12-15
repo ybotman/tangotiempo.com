@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import axios from 'axios';
 import Cookies from 'js-cookie';
-import { Box, Container, CircularProgress, Alert, Paper, Divider, useMediaQuery } from '@mui/material';
+import { Box, Container, CircularProgress, Alert, Paper, Divider, useMediaQuery, Typography } from '@mui/material';
+import FlightTakeoffIcon from '@mui/icons-material/FlightTakeoff';
 import { useTheme } from '@mui/material/styles';
 import SiteMenuBar from '@/components/UI/SiteMenuBar';
 import ExploreTimeline from '@/components/Explore/ExploreTimeline';
@@ -13,7 +14,7 @@ import ExploreViewToggle from '@/components/Explore/ExploreViewToggle';
 import ExploreMonthScrubber from '@/components/Explore/ExploreMonthScrubber';
 import ExploreMap from '@/components/Explore/ExploreMap';
 import DensityBar from '@/components/Explore/DensityBar';
-import { categoryLabel, regionFor } from '@/components/Explore/exploreConstants';
+import { categoryLabel, regionFor, VALID_EXPLORE_CATEGORIES } from '@/components/Explore/exploreConstants';
 import { expandToNextInstance } from '@/utils/nextInstance';
 import { getApiBaseUrl } from '@/utils/apiUrlResolver';
 import dayjs from 'dayjs';
@@ -58,13 +59,22 @@ export default function ExplorePage() {
   });
   const effectiveView = view === 'mobile-default'
     ? (isMobile ? 'list' : 'timeline')
-    : (view === 'list' && !isMobile ? 'timeline' : view);
+    : view;
   const [xInfo, setXInfo] = useState(null);
 
   const setView = useCallback((next) => {
     setViewState(next);
     Cookies.set(COOKIE_VIEW, next, { expires: 365, sameSite: 'Lax' });
   }, []);
+
+  // TIEMPO-426: When a month is chosen, only auto-switch to timeline if the
+  // user is on a view that doesn't render time-axis filtering meaningfully
+  // (mobile-default or list). Map and timeline views both filter by
+  // selectedMonthKey, so don't yank the user away from map.
+  const handleMonthChange = useCallback((mk) => {
+    setSelectedMonthKey(mk);
+    if (mk && view !== 'map' && view !== 'timeline') setView('timeline');
+  }, [setView, view]);
 
   const setSelectedCategories = useCallback((next) => {
     setSelectedCategoriesState(next);
@@ -74,19 +84,6 @@ export default function ExplorePage() {
   const setSelectedRegions = useCallback((next) => {
     setSelectedRegionsState(next);
     writeSetCookie(COOKIE_REGIONS, next);
-  }, []);
-
-  useEffect(() => {
-    const appId = process.env.NEXT_PUBLIC_APPLICATION_ID || '1';
-    axios
-      .get(`${getApiBaseUrl()}/api/events`, {
-        params: { travelWorthy: true, appId, limit: 500 },
-      })
-      .then((res) => {
-        const list = res.data?.events || (Array.isArray(res.data) ? res.data : []);
-        setEvents(list);
-      })
-      .catch((err) => setError(err.message || 'Failed to load events'));
   }, []);
 
   const availableRegions = useMemo(() => {
@@ -114,6 +111,49 @@ export default function ExplorePage() {
     return { windowStart: ws, windowEnd: we };
   }, [offsetMonths]);
 
+  // TIEMPO-426: Fetch only the visible 12-month window instead of all
+  // travel-worthy events forever. Refetch when the window changes.
+  // TIEMPO-434: BE caps travelWorthy responses at 100 per page (CALBEAF-132
+  // scrape-guard). The window often holds 200-300 TW events, so we
+  // paginate through until exhausted (capped at MAX_PAGES for safety).
+  // Without this, June+ events get truncated due to startDate ASC sort.
+  useEffect(() => {
+    const appId = process.env.NEXT_PUBLIC_APPLICATION_ID || '1';
+    const start = windowStart.format('YYYY-MM-DD');
+    const end = windowEnd.format('YYYY-MM-DD');
+    const PAGE_LIMIT = 100; // BE caps TW at 100 per request
+    const MAX_PAGES = 20;   // safety: 20 × 100 = 2000 events
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const accumulated = [];
+        let page = 1;
+        let totalPages = 1;
+        while (page <= totalPages && page <= MAX_PAGES) {
+          const res = await axios.get(`${getApiBaseUrl()}/api/events`, {
+            params: { travelWorthy: true, appId, start, end, limit: PAGE_LIMIT, page },
+          });
+          if (cancelled) return;
+          const list = res.data?.events || (Array.isArray(res.data) ? res.data : []);
+          accumulated.push(...list);
+          totalPages = res.data?.pagination?.pages || 1;
+          if (list.length === 0) break;
+          page += 1;
+        }
+        if (cancelled) return;
+        // TIEMPO-427: Drop events whose categoryFirst falls outside the
+        // explore whitelist (SEMINAR / UNKNOWN / Trip etc.) — noise.
+        const cleaned = accumulated.filter((e) => VALID_EXPLORE_CATEGORIES.has(categoryLabel(e.categoryFirst)));
+        setEvents(cleaned);
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Failed to load events');
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [windowStart, windowEnd]);
+
   const filteredEvents = useMemo(() => {
     if (!events) return [];
     const fromMs = windowStart.valueOf();
@@ -130,8 +170,9 @@ export default function ExplorePage() {
       if (selectedCategories.size > 0 && !selectedCategories.has(categoryLabel(display.categoryFirst))) continue;
 
       if (selectedMonthKey) {
-        const mStart = dayjs(`${selectedMonthKey}-01`).startOf('month');
-        const mEnd = mStart.endOf('month');
+        // 11-day buffer on each side so events crossing the month boundary are visible
+        const mStart = dayjs(`${selectedMonthKey}-01`).startOf('month').subtract(11, 'day');
+        const mEnd = dayjs(`${selectedMonthKey}-01`).endOf('month').add(11, 'day');
         const s = dayjs(display.startDate);
         const en = dayjs(display.endDate);
         if (en.isBefore(mStart) || s.isAfter(mEnd)) continue;
@@ -148,6 +189,15 @@ export default function ExplorePage() {
   );
 
   const dateRange = useMemo(() => {
+    // When a month is selected, pin the window to that month ± 11 days so the
+    // X-axis is predictable regardless of which events happen to be in the set.
+    if (selectedMonthKey) {
+      const mStart = dayjs(`${selectedMonthKey}-01`).startOf('month');
+      return [
+        mStart.subtract(11, 'day').toDate(),
+        mStart.endOf('month').add(11, 'day').toDate(),
+      ];
+    }
     if (!filteredEvents.length) {
       return [dayjs().toDate(), dayjs().add(6, 'month').toDate()];
     }
@@ -159,7 +209,7 @@ export default function ExplorePage() {
       dayjs(Math.min(...allMs)).subtract(14, 'day').toDate(),
       dayjs(Math.max(...allMs)).add(14, 'day').toDate(),
     ];
-  }, [filteredEvents]);
+  }, [filteredEvents, selectedMonthKey]);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -185,6 +235,17 @@ export default function ExplorePage() {
 
         {events && events.length > 0 && (
           <>
+            {/* Compact page identity — one tight line, no wasted row */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.75 }}>
+              <FlightTakeoffIcon sx={{ fontSize: '1rem', color: 'primary.main' }} />
+              <Typography variant="subtitle2" fontWeight="bold" sx={{ lineHeight: 1 }}>
+                Events Worthy of Travel
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
+                · {filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''}
+              </Typography>
+            </Box>
+
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}>
               <ExploreFilters
                 selectedCategories={selectedCategories}
@@ -194,16 +255,13 @@ export default function ExplorePage() {
                 selectedRegions={selectedRegions}
                 onRegionsChange={setSelectedRegions}
               />
-              {isMobile
-                ? <ExploreViewToggle view={effectiveView} onChange={setView} showList />
-                : <ExploreViewToggle view={effectiveView} onChange={setView} />
-              }
+              <ExploreViewToggle view={effectiveView} onChange={setView} showList />
             </Box>
 
             <Box sx={{ mb: 1.5 }}>
               <ExploreMonthScrubber
                 selectedMonthKey={selectedMonthKey}
-                onMonthChange={setSelectedMonthKey}
+                onMonthChange={handleMonthChange}
                 offsetMonths={offsetMonths}
                 onOffsetChange={setOffsetMonths}
               />
@@ -219,6 +277,8 @@ export default function ExplorePage() {
                     countries={sortedActiveCountries}
                     dateRange={dateRange}
                     onXScaleReady={setXInfo}
+                    selectedMonthKey={selectedMonthKey}
+                    onMonthChange={handleMonthChange}
                   />
                   {xInfo && (
                     <>
@@ -246,6 +306,8 @@ export default function ExplorePage() {
               </>
             ) : effectiveView === 'map' ? (
               <ExploreMap events={filteredEvents} />
+            ) : effectiveView === 'list' ? (
+              <ExploreCardList events={filteredEvents} />
             ) : filteredEvents.length === 0 ? (
               <Alert severity="info">No events match the current filter. Try relaxing category, country, or month.</Alert>
             ) : (
@@ -255,6 +317,8 @@ export default function ExplorePage() {
                   countries={sortedActiveCountries}
                   dateRange={dateRange}
                   onXScaleReady={setXInfo}
+                  selectedMonthKey={selectedMonthKey}
+                  onMonthChange={handleMonthChange}
                 />
                 {xInfo && (
                   <>
