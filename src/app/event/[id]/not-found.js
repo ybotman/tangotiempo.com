@@ -1,10 +1,10 @@
 // TIEMPO-256: Custom 404 page for invalid event IDs
 // Shows when an event doesn't exist or has been removed
 
-import { Box, Typography, Button, Paper } from '@mui/material';
+import { Box, Typography, Paper } from '@mui/material';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import Link from 'next/link';
+import LinkButton from '@/components/UI/LinkButton';
 
 export default function EventNotFound() {
   return (
@@ -36,15 +36,14 @@ export default function EventNotFound() {
           This event may have been removed, cancelled, or the link may be incorrect.
         </Typography>
 
-        <Button
-          component={Link}
+        <LinkButton
           href="/calendar"
           variant="contained"
           startIcon={<CalendarMonthIcon />}
           size="large"
         >
           Browse All Events
-        </Button>
+        </LinkButton>
 
         <Box sx={{ mt: 3 }}>
           <Typography variant="body2" color="text.secondary">
