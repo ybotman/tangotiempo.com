@@ -1,9 +1,9 @@
 // Static server-rendered About page — optimised for Google indexing.
 // No 'use client' so Next.js pre-renders full HTML and metadata is picked up.
 
-import Link from 'next/link';
 import PropTypes from 'prop-types';
-import { Box, Container, Typography, Button, Divider, Paper, Grid } from '@mui/material';
+import { Box, Container, Typography, Divider, Paper, Grid } from '@mui/material';
+import LinkButton from '@/components/UI/LinkButton';
 import ExploreIcon from '@mui/icons-material/Explore';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
@@ -71,24 +71,22 @@ export default function AboutPage() {
           and organizers share them with the world.
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Button
-            component={Link}
+          <LinkButton
             href="/calendar"
             variant="contained"
             size="large"
             startIcon={<CalendarMonthIcon />}
           >
             See Local Events
-          </Button>
-          <Button
-            component={Link}
+          </LinkButton>
+          <LinkButton
             href="/explore"
             variant="outlined"
             size="large"
             startIcon={<ExploreIcon />}
           >
             Explore the World
-          </Button>
+          </LinkButton>
         </Box>
       </Box>
 
@@ -151,9 +149,9 @@ export default function AboutPage() {
           newcomers — classes, introductory practicas, and welcoming social dances where you can
           take your first steps.
         </Typography>
-        <Button component={Link} href="/calendar" variant="outlined" sx={{ mt: 1 }}>
+        <LinkButton href="/calendar" variant="outlined" sx={{ mt: 1 }}>
           Open the Calendar
-        </Button>
+        </LinkButton>
       </Section>
 
       {/* ── For organizers ───────────────────────────────────────────────── */}
@@ -184,15 +182,14 @@ export default function AboutPage() {
           </Grid>
         </Paper>
 
-        <Button
-          component={Link}
+        <LinkButton
           href="/organizers/apply"
           variant="contained"
           size="large"
           startIcon={<EditCalendarIcon />}
         >
           Apply as an Organizer — It&apos;s Free
-        </Button>
+        </LinkButton>
       </Section>
 
       {/* ── AI discovery ─────────────────────────────────────────────────── */}
@@ -279,15 +276,15 @@ export default function AboutPage() {
           Ready to start?
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Button component={Link} href="/calendar" variant="contained" startIcon={<CalendarMonthIcon />}>
+          <LinkButton href="/calendar" variant="contained" startIcon={<CalendarMonthIcon />}>
             Find Events Near Me
-          </Button>
-          <Button component={Link} href="/explore" variant="outlined" startIcon={<ExploreIcon />}>
+          </LinkButton>
+          <LinkButton href="/explore" variant="outlined" startIcon={<ExploreIcon />}>
             Explore Global Events
-          </Button>
-          <Button component={Link} href="/organizers/apply" variant="outlined" startIcon={<EditCalendarIcon />}>
+          </LinkButton>
+          <LinkButton href="/organizers/apply" variant="outlined" startIcon={<EditCalendarIcon />}>
             List My Events Free
-          </Button>
+          </LinkButton>
         </Box>
       </Box>
 
