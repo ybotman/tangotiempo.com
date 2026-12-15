@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { RoleProvider } from '@/contexts/RoleContext';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -11,6 +12,10 @@ import { LocationAPIProvider } from '@/contexts/LocationAPIContext';
 import { GeoLocationProvider, useGeoLocation } from '@/contexts/GeoLocationContext';
 import { EventDiscoveryProvider } from '@/contexts/EventDiscoveryContext';
 import UserLocationLoader from '@/components/UserLocationLoader';
+import SeoCityLinkLoader from '@/components/SeoCityLinkLoader';
+// TIEMPO-454: Auto-redirect to /organizers/welcome on first isEnabled
+// transition (one-time, sessionStorage-gated).
+import OrganizerWelcomeRedirect from '@/components/UI/OrganizerWelcomeRedirect';
 import { getCachedGeolocation } from '@/utils/trackingHelper';
 import { getCountryMapLocation } from '@/utils/countryCenter';
 import { initializeApiFailover, isUsingFailover } from '@/utils/apiUrlResolver';
@@ -26,6 +31,7 @@ const MapCenterModal = dynamic(
 const MapCenterModalWrapper = () => {
   const {
     mapCenterModalOpen,
+    mapCenterModalPrompt,
     closeMapCenterModal,
     setSessionLocation,
     saveToCloudDefault,
@@ -76,9 +82,29 @@ const MapCenterModalWrapper = () => {
       onSaveLocation={saveToCloudDefault}
       initialLocation={getInitialLocation()}
       savedLocation={savedLocation}
+      headerOverride={mapCenterModalPrompt}
+      autoFocusCitySearch={!!mapCenterModalPrompt}
     />
   );
 };
+
+// Brand theme — maroon primary from TangoTiempo brand identity
+const brandTheme = createTheme({
+  palette: {
+    primary: {
+      main: '#8B1538',
+      light: '#B5476A',
+      dark: '#5C0D24',
+      contrastText: '#ffffff',
+    },
+    secondary: {
+      main: '#E8654A',
+      light: '#FF9070',
+      dark: '#B33A25',
+      contrastText: '#ffffff',
+    },
+  },
+});
 
 // MAINTENANCE MODE - blocks entire app when true
 const SHOW_EMERGENCY_ALERT = false;
@@ -161,25 +187,11 @@ const Providers = ({ children }) => {
     );
   }
 
-  // Show loading spinner while API failover initializes (fast, <2s max)
-  if (!apiReady) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#1a1a2e',
-      }}>
-        <div style={{ textAlign: 'center', color: 'white' }}>
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>💃</div>
-          <div style={{ fontSize: '14px', opacity: 0.7 }}>Connecting...</div>
-        </div>
-      </div>
-    );
-  }
+  // SplashScreen in layout.js covers the apiReady delay (2s max for failover check)
+  if (!apiReady) return null;
 
   return (
+    <ThemeProvider theme={brandTheme}>
     <AuthProvider>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
         <RoleProvider>
@@ -191,9 +203,11 @@ const Providers = ({ children }) => {
           <LocationAPIProvider>
             <GeoLocationProvider>
               <EventDiscoveryProvider>
+                <SeoCityLinkLoader />
                 <UserLocationLoader />
                 <MapCenterModalWrapper />
                 <FailoverIndicator />
+                <OrganizerWelcomeRedirect />
                 {children}
               </EventDiscoveryProvider>
             </GeoLocationProvider>
@@ -201,6 +215,7 @@ const Providers = ({ children }) => {
         </RoleProvider>
       </LocalizationProvider>
     </AuthProvider>
+    </ThemeProvider>
   );
 };
 

@@ -22,11 +22,21 @@ import { auth, facebookProvider, googleProvider, appleProvider } from '@/utils/f
 import axios from 'axios';
 import { dedupeFetch } from '@/utils/dedupeFetch';
 import { fetchAllGeolocationData } from '@/utils/trackingHelper';
-import { getGeolocationData } from '@/utils/geolocationHelper'; // TIEMPO-324: 3-tier geolocation
 import { getApiBaseUrl } from '@/utils/apiUrlResolver';
 
 // Create Auth Context
 export const AuthContext = createContext();
+
+// TIEMPO-430: A populated role document is "this app's role" if its appId
+// matches NEXT_PUBLIC_APPLICATION_ID. Roles without an appId (legacy /
+// global) are treated as belonging here so we don't accidentally strip
+// the AnonymousUser fallback or any pre-appId role docs.
+const roleMatchesCurrentApp = (role) => {
+  if (!role || typeof role !== 'object') return false;
+  if (role.appId == null) return true;
+  const currentAppId = process.env.NEXT_PUBLIC_APPLICATION_ID || '1';
+  return String(role.appId) === String(currentAppId);
+};
 
 // AuthProvider Component
 export const AuthProvider = ({ children }) => {
@@ -98,53 +108,64 @@ export const AuthProvider = ({ children }) => {
       } else {
         const afUrl = process.env.NEXT_PUBLIC_AF_URL || 'http://localhost:7071';
 
-        // TIEMPO-324: Get 3-tier geolocation data (browser GPS → Google API → ipinfo fallback)
-        getGeolocationData().then(browserGeoData => {
-          // Fetch all geolocation data (Cloudflare, Google, IP API) with distance calculation
-          // TIEMPO-319: Use 8-hour cache for login tracking (480 minutes)
-          fetchAllGeolocationData(480).then(geoData => {
-            fetch(`${afUrl}/api/user/login-track`, {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${idToken}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                loginType: loginType, // 'auto' or 'manual'
-                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                timezoneOffset: -new Date().getTimezoneOffset(),
+        // TIEMPO-459: login-track POST. TIEMPO-458 removed google-geolocate;
+        // userLocation is now the CF-inferred location captured at session start.
+        // TIEMPO-466: Google IP geo removed. CF city forwarded as cfLocation from
+        // sessionStorage (populated at session start by /api/geo/cf-location).
+        fetchAllGeolocationData(480).then(geoData => {
+          let cfLocation = null;
+          try { cfLocation = JSON.parse(sessionStorage.getItem('cf_user_location')); } catch { /* ignore */ }
 
-                // Existing geolocation data
-                cloudflare: geoData.cloudflare,
-                google: geoData.google,
-                ipapi: geoData.ipapi,
-                distance: geoData.distance,
-
-                // TIEMPO-324: 3-tier geolocation (browser GPS, Google API)
-                google_browser_lat: browserGeoData.google_browser_lat,
-                google_browser_long: browserGeoData.google_browser_long,
-                google_browser_accuracy: browserGeoData.google_browser_accuracy,
-                google_api_lat: browserGeoData.google_api_lat,
-                google_api_long: browserGeoData.google_api_long
-              })
-            }).catch(err => console.warn('[Login Tracking] Failed:', err.message));
-          }).catch(err => console.warn('[Login Tracking] Geo fetch failed:', err.message));
-        }).catch(err => console.warn('[Login Tracking] Browser geo failed:', err.message));
+          fetch(`${afUrl}/api/user/login-track`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${idToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              schemaVersion: 1,
+              loginType: loginType,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              timezoneOffset: -new Date().getTimezoneOffset(),
+              cloudflare: geoData.cloudflare,
+              cfLocation,
+            })
+          }).catch(err => console.warn('[Login Tracking] Failed:', err.message));
+        }).catch(err => console.warn('[Login Tracking] Geo fetch failed:', err.message));
       }
 
 // TIEMPO-276: Security cleanup - removed logging
 
-      // TIEMPO-257: Use dedupeFetch to prevent duplicate calls
-      const response = await dedupeFetch(
-        `${getApiBaseUrl()}/api/userlogins/firebase/${firebaseUser.uid}`,
-        {
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
-          params: { appId: process.env.NEXT_PUBLIC_APPLICATION_ID },
-          timeout: 10000 // 10 second timeout
-        }
-      );
+      // TIEMPO-257: Use dedupeFetch to prevent duplicate calls.
+      // TIEMPO-453: Self-heal — if BE returns 404 (Firebase session restored
+      // but no userlogin record exists), fall back to handleBackendUser POST
+      // and re-GET. BE intentionally does not auto-create on 404 (that path
+      // is reserved for cross-app provisioning); FE must create on first
+      // bootstrap. handleBackendUser already runs from explicit sign-ins;
+      // this covers onAuthStateChanged auto-restore too.
+      let response;
+      try {
+        response = await dedupeFetch(
+          `${getApiBaseUrl()}/api/userlogins/firebase/${firebaseUser.uid}`,
+          {
+            headers: { Authorization: `Bearer ${idToken}` },
+            params: { appId: process.env.NEXT_PUBLIC_APPLICATION_ID },
+            timeout: 10000,
+          }
+        );
+      } catch (err) {
+        if (err?.response?.status !== 404) throw err;
+        // TIEMPO-453: GET 404 — create the record, then re-GET.
+        await handleBackendUser(firebaseUser);
+        response = await dedupeFetch(
+          `${getApiBaseUrl()}/api/userlogins/firebase/${firebaseUser.uid}`,
+          {
+            headers: { Authorization: `Bearer ${idToken}` },
+            params: { appId: process.env.NEXT_PUBLIC_APPLICATION_ID },
+            timeout: 10000,
+          }
+        );
+      }
 // TIEMPO-276: Security cleanup - removed logging
 
       const backendInfo = response.data;
@@ -165,18 +186,26 @@ export const AuthProvider = ({ children }) => {
             isApproved: backendInfo.regionalOrganizerInfo.isApproved
           });
         }
-      } else if (backendInfo.roleIds && backendInfo.roleIds.some(role => 
-        typeof role === 'object' && role.roleName === 'RegionalOrganizer'
+      } else if (backendInfo.roleIds && backendInfo.roleIds.some(role =>
+        typeof role === 'object' && role.roleName === 'RegionalOrganizer' && roleMatchesCurrentApp(role)
       )) {
         // TIEMPO-275: Keep console.warn for important warnings
         console.warn('User has RegionalOrganizer role but no organizerId in regionalOrganizerInfo!');
       }
 
+      // TIEMPO-430: Defensive filter — BE UserLogins.js populates roleIds
+      // by _id only without appId, so cross-app roles can leak in. Drop
+      // anything that isn't this app's role here. BE-side fix tracked
+      // separately as a CALBEAF follow-up.
+      const appRoleObjects = (backendInfo.roleIds || []).filter(
+        (role) => typeof role === 'object' && roleMatchesCurrentApp(role)
+      );
+
       // Merge Firebase and backend user data
       const mergedUser = {
         ...firebaseUser, // Spread Firebase user properties directly
         backendInfo,
-        roles: backendInfo.roleIds.map((role) => role.roleName) || [],
+        roles: appRoleObjects.map((role) => role.roleName),
         token: idToken, // Store the token for API calls
       };
 // TIEMPO-276: Security cleanup - removed logging
@@ -496,7 +525,12 @@ export const AuthProvider = ({ children }) => {
           },
         });
 
-        if (roleResponse.status !== 204) {
+        // TIEMPO-437: BE returns 201 (Created) on POST success — correct REST
+        // semantics for resource creation. Previous code expected 204 which
+        // never matched, so every new signup threw "Failed to assign role"
+        // even though the userlogin record was actually created server-side.
+        // Accept any 2xx as success.
+        if (roleResponse.status < 200 || roleResponse.status >= 300) {
           throw new Error('Failed to assign role in backend');
         }
       } else {

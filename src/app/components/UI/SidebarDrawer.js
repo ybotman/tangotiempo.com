@@ -48,7 +48,6 @@ import Link from 'next/link';
 import UserSettingsModal from '@/components/Modals/UserSettings/UserSettingsModal';
 import RegionalOrganizersModal from '@/components/Modals/RegionalOrganizers/RegionalOrganizersModal';
 import PrivacyPolicyModal from '@/components/Modals/misc/PrivacyPolicyModal';
-import FAQModal from '@/components/Modals/misc/FAQModal';
 import SystemAdminModal from '@/components/Modals/SystemAdmin/SystemAdminModal';
 import ComposeMessageModal from '@/components/Modals/Messages/ComposeMessageModal';
 import { RoleContext } from '@/contexts/RoleContext';
@@ -76,7 +75,6 @@ const SidebarDrawer = ({ open, onClose }) => {
   const [systemAdminOpen, setSystemAdminOpen] = useState(false);
   const [composeMessageOpen, setComposeMessageOpen] = useState(false);
   const [privacyPolicyOpen, setPrivacyPolicyOpen] = useState(false);
-  const [faqOpen, setFaqOpen] = useState(false);
   const [venueModalOpen, setVenueModalOpen] = useState(false);
   // const [locationModalOpen, setLocationModalOpen] = useState(false); // Removed - using map center mode only
   const [venueSelectionModalOpen, setVenueSelectionModalOpen] = useState(false);
@@ -353,10 +351,10 @@ const SidebarDrawer = ({ open, onClose }) => {
               <Divider />
               
               {/* Only show Apply as Organizer if user is not already an approved and enabled organizer */}
-              {selectedRole !== listOfAllRoles.REGIONAL_ORGANIZER && 
-               selectedRole !== listOfAllRoles.SYSTEM_ADMIN && 
-               selectedRole !== listOfAllRoles.SYSTEM_OWNER && 
-               !(user?.backendInfo?.regionalOrganizerInfo?.isApproved && 
+              {selectedRole !== listOfAllRoles.REGIONAL_ORGANIZER &&
+               selectedRole !== listOfAllRoles.SYSTEM_ADMIN &&
+               selectedRole !== listOfAllRoles.SYSTEM_OWNER &&
+               !(user?.backendInfo?.regionalOrganizerInfo?.isApproved &&
                  user?.backendInfo?.regionalOrganizerInfo?.isEnabled) && (
                 <Link href="/organizers/apply" passHref>
                   <ListItem
@@ -367,6 +365,23 @@ const SidebarDrawer = ({ open, onClose }) => {
                       <GroupIcon sx={{ color: 'indigo' }} />
                     </ListItemIcon>
                     <ListItemText primary="Apply as Organizer" />
+                  </ListItem>
+                </Link>
+              )}
+
+              {/* TIEMPO-454: Permanent Organizer Welcome entry for approved
+                  organizers — gives a revisit path to onboarding content
+                  the post-approval Apply link no longer offers. */}
+              {user?.backendInfo?.regionalOrganizerInfo?.isApproved && (
+                <Link href="/organizers/welcome" passHref>
+                  <ListItem
+                    button="true"
+                    onClick={() => onClose()}
+                  >
+                    <ListItemIcon>
+                      <GroupIcon sx={{ color: 'indigo' }} />
+                    </ListItemIcon>
+                    <ListItemText primary="Organizer Welcome" />
                   </ListItem>
                 </Link>
               )}
@@ -499,12 +514,6 @@ const SidebarDrawer = ({ open, onClose }) => {
             </AccordionSummary>
             <AccordionDetails sx={{ p: 0 }}>
               <List dense>
-                <ListItem button="true" onClick={() => { setFaqOpen(true); onClose(); }}>
-                  <ListItemIcon>
-                    <FormatIndentIncreaseIcon sx={{ color: 'royalBlue' }} />
-                  </ListItemIcon>
-                  <ListItemText primary="FAQ" />
-                </ListItem>
                 <Link href="/about" passHref>
                   <ListItem button="true" onClick={() => onClose()}>
                     <ListItemIcon>
@@ -630,7 +639,6 @@ const SidebarDrawer = ({ open, onClose }) => {
       <RegionalOrganizersModal open={regionalOrganizerOpen} onClose={() => setRegionalOrganizerOpen(false)} />
       <SystemAdminModal open={systemAdminOpen} onClose={() => setSystemAdminOpen(false)} />
       <ComposeMessageModal open={composeMessageOpen} onClose={() => setComposeMessageOpen(false)} />
-      <FAQModal open={faqOpen} onClose={() => setFaqOpen(false)} />
       <PrivacyPolicyModal open={privacyPolicyOpen} onClose={() => setPrivacyPolicyOpen(false)} />
       <VenueModal open={venueModalOpen} onClose={() => setVenueModalOpen(false)} />
       {/* LocationContextModal removed - using map center mode only */}
@@ -645,8 +653,9 @@ const SidebarDrawer = ({ open, onClose }) => {
           setSelectedOrganizers(selected);
         }}
       />
-      <DebugMenu open={debugMenuOpen} onClose={() => setDebugMenuOpen(false)} /> {/* DEBUG MENU */}
-      <ServiceStatusModal open={serviceStatusOpen} onClose={() => setServiceStatusOpen(false)} />
+      {/* TIEMPO-457: parent-conditional guard prevents always-mounted side-effecting modals from firing health-check hooks on every page load (audit Defect 1) */}
+      {debugMenuOpen && <DebugMenu open={debugMenuOpen} onClose={() => setDebugMenuOpen(false)} />}
+      {serviceStatusOpen && <ServiceStatusModal open={serviceStatusOpen} onClose={() => setServiceStatusOpen(false)} />}
     </>
   );
 };

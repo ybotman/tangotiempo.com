@@ -4,18 +4,18 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { useRouter } from 'next/navigation';
 import { Group } from '@visx/group';
-import { scaleTime, scaleOrdinal } from '@visx/scale';
-import { AxisBottom, AxisLeft } from '@visx/axis';
+import { scaleTime } from '@visx/scale';
 import { Zoom } from '@visx/zoom';
 import { useTooltip, TooltipWithBounds, defaultStyles } from '@visx/tooltip';
-import { Box, Button, Typography } from '@mui/material';
+import { Box, Button, Popover, Typography } from '@mui/material';
 import dayjs from 'dayjs';
-import { CATEGORY_COLORS, colorFor } from './exploreConstants';
+import { CATEGORY_COLORS, colorFor, categoryLabel } from './exploreConstants';
+import { useGeoLocation } from '@/contexts/GeoLocationContext';
 
 // TIEMPO-404 D.4: zoom + pan timeline. visx/zoom applies an X-only
 // transform; countries (Y axis) stay fixed.
 
-const MARGIN = { top: 16, right: 32, bottom: 44, left: 160 };
+const MARGIN = { top: 28, right: 32, bottom: 44, left: 160 };
 const MIN_BAR_WIDTH = 10;
 const DEFAULT_WIDTH = 1100;
 const DEFAULT_HEIGHT_BASE = 480;
@@ -34,6 +34,23 @@ const tooltipStyles = {
   fontSize: '0.8rem',
   maxWidth: 280,
 };
+
+function resolveVenueGeo(e) {
+  const vg = e.venueGeolocation;
+  if (!vg) return null;
+  if (Array.isArray(vg.coordinates) && vg.coordinates.length >= 2) {
+    const [lng, lat] = vg.coordinates;
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng];
+  }
+  if (Number.isFinite(vg.lat) && Number.isFinite(vg.lng)) return [vg.lat, vg.lng];
+  return null;
+}
+
+function truncate(str, n) {
+  if (!str) return '';
+  const clean = String(str).replace(/\s+/g, ' ').trim();
+  return clean.length > n ? `${clean.slice(0, n).trim()}…` : clean;
+}
 
 function formatDateRange(start, end) {
   const s = dayjs(start);
@@ -86,11 +103,14 @@ function assignEventLanes(events) {
   return { laneOf, laneCount };
 }
 
-export default function ExploreTimeline({ events, countries, dateRange, onXScaleReady }) {
+export default function ExploreTimeline({ events, countries, dateRange, onXScaleReady, selectedMonthKey, onMonthChange }) {
   const router = useRouter();
+  const { setSessionLocation } = useGeoLocation();
   const { tooltipData, tooltipLeft, tooltipTop, tooltipOpen, showTooltip, hideTooltip } = useTooltip();
   const containerRef = React.useRef(null);
   const [width, setWidth] = React.useState(DEFAULT_WIDTH);
+  const [clickedEvent, setClickedEvent] = React.useState(null);
+  const [popoverAnchor, setPopoverAnchor] = React.useState(null);
 
   // Measure container width so SVG fits viewport
   React.useEffect(() => {
@@ -134,17 +154,6 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
   const yMax = totalContentH;
   const height = Math.max(DEFAULT_HEIGHT_BASE, MARGIN.top + yMax + MARGIN.bottom + 44);
 
-  // Y-axis scale: ordinal scale mapping country → center Y of its band
-  // Used by AxisLeft so labels appear centered in each (possibly expanded) band.
-  const yAxisScale = React.useMemo(
-    () =>
-      scaleOrdinal({
-        domain: countries,
-        range: countries.map((c) => yLayout[c]?.center ?? 0),
-      }),
-    [countries, yLayout]
-  );
-
   // Parent gets the (un-transformed) xScale + width for DensityBar alignment
   React.useEffect(() => {
     if (onXScaleReady) onXScaleReady({ xScale: baseXScale, width, leftMargin: MARGIN.left, rightMargin: MARGIN.right });
@@ -160,8 +169,23 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
     });
   };
 
-  const handleClick = (datum) => {
-    if (datum?._id) router.push(`/calendar?event=${datum._id}`);
+  const handleBarClick = (evt, datum) => {
+    evt.stopPropagation();
+    hideTooltip();
+    setClickedEvent(datum);
+    setPopoverAnchor({ left: evt.clientX, top: evt.clientY });
+  };
+
+  const handlePopoverClose = () => {
+    setClickedEvent(null);
+    setPopoverAnchor(null);
+  };
+
+  const handleDrillThrough = () => {
+    if (!clickedEvent) return;
+    const ll = resolveVenueGeo(clickedEvent);
+    if (ll) setSessionLocation({ lat: ll[0], lng: ll[1], zoomRange: 50 });
+    router.push(`/calendar?event=${clickedEvent._id}`);
   };
 
   return (
@@ -183,6 +207,30 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
             xMax * zoom.transformMatrix.scaleX + zoom.transformMatrix.translateX,
           ]);
 
+          // Monthly ticks — computed once, shared by gridlines (clipped) and labels (unclipped)
+          const MNAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+          const [rangeStart, rangeEnd] = dateRange;
+          const spanMonths = (rangeEnd - rangeStart) / (1000 * 60 * 60 * 24 * 30);
+          const timeTicks = [];
+          {
+            const d = new Date(rangeStart);
+            d.setDate(1); d.setHours(0, 0, 0, 0);
+            d.setMonth(d.getMonth() + 1);
+            let idx = 0;
+            while (d <= rangeEnd) {
+              const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+              const showLabel = spanMonths < 9 || idx % 3 === 0;
+              const label = showLabel
+                ? (d.getMonth() === 0
+                    ? `${MNAMES[0]} '${String(d.getFullYear()).slice(2)}`
+                    : MNAMES[d.getMonth()])
+                : null;
+              timeTicks.push({ mk, label, x: zoomedXScale(d) });
+              d.setMonth(d.getMonth() + 1);
+              idx++;
+            }
+          }
+
           return (
             <>
               <svg width={width} height={height} role="img" aria-label="Travel-worthy events timeline">
@@ -199,14 +247,30 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
                 </defs>
                 <rect width={width} height={height} fill="#fafafa" rx={6} />
 
-                {/* Y-axis (fixed, outside zoom transform) */}
+                {/* Y-axis — custom rendered so every country label is guaranteed visible */}
                 <Group left={MARGIN.left} top={MARGIN.top}>
-                  <AxisLeft
-                    scale={yAxisScale}
-                    stroke="#9ca3af"
-                    tickStroke="#9ca3af"
-                    tickLabelProps={() => ({ fill: '#374151', fontSize: 12, textAnchor: 'end', dx: -4, dy: '0.33em' })}
-                  />
+                  {/* Axis spine */}
+                  <line x1={0} y1={0} x2={0} y2={yMax} stroke="#9ca3af" strokeWidth={1} />
+                  {countries.map((country) => {
+                    const ly = yLayout[country];
+                    if (!ly) return null;
+                    return (
+                      <g key={country}>
+                        {/* Tick mark */}
+                        <line x1={-6} y1={ly.center} x2={0} y2={ly.center} stroke="#9ca3af" strokeWidth={1} />
+                        {/* Label */}
+                        <text
+                          x={-10}
+                          y={ly.center}
+                          textAnchor="end"
+                          dominantBaseline="middle"
+                          style={{ fill: '#374151', fontSize: 11, fontFamily: 'inherit' }}
+                        >
+                          {country}
+                        </text>
+                      </g>
+                    );
+                  })}
                 </Group>
 
                 {/* Drag/wheel capture surface — covers the chart area */}
@@ -226,38 +290,51 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
                   onTouchEnd={zoom.dragEnd}
                   onDoubleClick={zoom.reset}
                   onWheel={(e) => {
-                    e.preventDefault();
-                    const point = { x: e.clientX, y: e.clientY };
-                    zoom.handleWheel({ ...e, deltaY: e.deltaY, clientX: e.clientX, clientY: e.clientY, point });
+                    zoom.handleWheel({ deltaY: e.deltaY, clientX: e.clientX, clientY: e.clientY });
                   }}
                 />
 
                 {/* Zoomed content — gridlines, x-axis, bars — clipped to chart area */}
                 <Group left={MARGIN.left} top={MARGIN.top} clipPath="url(#tt-timeline-clip)">
-                  {/* Horizontal gridlines at bottom edge of each country band */}
-                  {countries.map((country) => {
+                  {/* Alternating band backgrounds + solid separator lines */}
+                  {countries.map((country, i) => {
                     const ly = yLayout[country];
                     if (!ly) return null;
                     return (
-                      <line
-                        key={country}
-                        x1={0} x2={xMax}
-                        y1={ly.y + ly.height + LANE_GAP / 2}
-                        y2={ly.y + ly.height + LANE_GAP / 2}
-                        stroke="#e5e7eb"
-                        strokeDasharray="2 4"
-                      />
+                      <g key={country}>
+                        {i % 2 === 1 && (
+                          <rect
+                            x={0} y={ly.y}
+                            width={xMax} height={ly.height}
+                            fill="rgba(0,0,0,0.03)"
+                          />
+                        )}
+                        <line
+                          x1={0} x2={xMax}
+                          y1={ly.y + ly.height + LANE_GAP / 2}
+                          y2={ly.y + ly.height + LANE_GAP / 2}
+                          stroke="#94a3b8"
+                          strokeWidth={1}
+                        />
+                      </g>
                     );
                   })}
 
-                  <AxisBottom
-                    top={yMax}
-                    scale={zoomedXScale}
-                    stroke="#9ca3af"
-                    tickStroke="#9ca3af"
-                    numTicks={Math.max(4, Math.floor(xMax / 100))}
-                    tickLabelProps={() => ({ fill: '#6b7280', fontSize: 11, textAnchor: 'middle' })}
-                  />
+                  {/* Vertical gridlines only — labels rendered in an unclipped group below */}
+                  {timeTicks.map(({ mk, x }) => {
+                    if (x < 0 || x > xMax) return null;
+                    const isSel = selectedMonthKey === mk;
+                    return (
+                      <line key={mk} x1={x} x2={x} y1={0} y2={yMax}
+                        stroke={isSel ? '#3b82f6' : '#cbd5e1'}
+                        strokeWidth={isSel ? 2 : 1}
+                        strokeDasharray={isSel ? undefined : '4 3'}
+                      />
+                    );
+                  })}
+                  {/* Axis spine lines at top and bottom */}
+                  <line x1={0} x2={xMax} y1={0} y2={0} stroke="#9ca3af" strokeWidth={1} />
+                  <line x1={0} x2={xMax} y1={yMax} y2={yMax} stroke="#9ca3af" strokeWidth={1} />
 
                   {events.map((e) => {
                     const start = new Date(e.startDate);
@@ -278,7 +355,7 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
                       style: { cursor: 'pointer' },
                       onMouseMove: (evt) => handleBarMove(evt, e),
                       onMouseLeave: hideTooltip,
-                      onClick: (evt) => { evt.stopPropagation(); handleClick(e); },
+                      onClick: (evt) => handleBarClick(evt, e),
                       onMouseDown: (evt) => evt.stopPropagation(),
                       onTouchStart: zoom.dragStart,
                       onTouchMove: zoom.dragMove,
@@ -290,6 +367,32 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
                         {isAI && (
                           <rect x={x1} y={barY} width={barW} height={barH} rx={3} ry={3} fill="url(#tt-ai-stripes)" style={{ pointerEvents: 'none' }} />
                         )}
+                      </g>
+                    );
+                  })}
+                </Group>
+
+                {/* Month labels — unclipped, clickable — serve as X-axis filter */}
+                <Group left={MARGIN.left} top={MARGIN.top}>
+                  {timeTicks.map(({ mk, label, x }) => {
+                    if (!label || x < 0 || x > xMax) return null;
+                    const isSel = selectedMonthKey === mk;
+                    return (
+                      <g
+                        key={`lbl-${mk}`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => onMonthChange && onMonthChange(selectedMonthKey === mk ? null : mk)}
+                      >
+                        <rect x={x - 16} y={-18} width={32} height={14} fill="transparent" />
+                        <text x={x} y={-6} textAnchor="middle"
+                          style={{ fill: isSel ? '#3b82f6' : '#6b7280', fontSize: 10, fontWeight: isSel ? 700 : 400, fontFamily: 'inherit', userSelect: 'none' }}>
+                          {label}
+                        </text>
+                        <rect x={x - 16} y={yMax + 4} width={32} height={14} fill="transparent" />
+                        <text x={x} y={yMax + 15} textAnchor="middle"
+                          style={{ fill: isSel ? '#3b82f6' : '#6b7280', fontSize: 10, fontWeight: isSel ? 700 : 400, fontFamily: 'inherit', userSelect: 'none' }}>
+                          {label}
+                        </text>
                       </g>
                     );
                   })}
@@ -309,6 +412,54 @@ export default function ExploreTimeline({ events, countries, dateRange, onXScale
           );
         }}
       </Zoom>
+
+      {/* Click popup — same content as ExploreMap popup */}
+      <Popover
+        open={Boolean(clickedEvent)}
+        anchorReference="anchorPosition"
+        anchorPosition={popoverAnchor ?? { top: 0, left: 0 }}
+        onClose={handlePopoverClose}
+        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        PaperProps={{ sx: { p: 1.5, maxWidth: 280, borderRadius: 2 } }}
+      >
+        {clickedEvent && (() => {
+          const color = colorFor(clickedEvent.categoryFirst);
+          const isAI = Boolean(clickedEvent.isAiGenerated || clickedEvent.isDiscovered);
+          return (
+            <>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, color, lineHeight: 1.3, mb: 0.25 }}>
+                {clickedEvent.title}
+              </Typography>
+              <Typography variant="caption" sx={{ display: 'block', color: 'text.primary' }}>
+                {formatDateRange(clickedEvent.startDate, clickedEvent.endDate)}
+              </Typography>
+              {(clickedEvent.masteredCityName || clickedEvent.masteredCountryName) && (
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
+                  {[clickedEvent.masteredCityName, clickedEvent.masteredCountryName].filter(Boolean).join(', ')}
+                </Typography>
+              )}
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: 600, color }}>
+                {categoryLabel(clickedEvent.categoryFirst)}
+                {isAI && <span style={{ marginLeft: 6, color: '#d97706', fontWeight: 700 }}>🤖 AI-Found</span>}
+              </Typography>
+              {clickedEvent.description && (
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.75, lineHeight: 1.4, fontStyle: 'italic' }}>
+                  {truncate(clickedEvent.description, 180)}
+                </Typography>
+              )}
+              <Button
+                size="small"
+                variant="contained"
+                onClick={handleDrillThrough}
+                fullWidth
+                sx={{ mt: 1, bgcolor: color, color: '#fff', fontSize: '0.7rem', textTransform: 'none', py: 0.25, '&:hover': { bgcolor: color, filter: 'brightness(0.9)' } }}
+              >
+                View full event →
+              </Button>
+            </>
+          );
+        })()}
+      </Popover>
 
       {tooltipOpen && tooltipData && (
         <TooltipWithBounds left={tooltipLeft} top={tooltipTop} style={tooltipStyles}>
@@ -358,9 +509,15 @@ ExploreTimeline.propTypes = {
       masteredCountryName: PropTypes.string,
       masteredCityName: PropTypes.string,
       cost: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      description: PropTypes.string,
+      venueGeolocation: PropTypes.object,
+      isAiGenerated: PropTypes.bool,
+      isDiscovered: PropTypes.bool,
     })
   ).isRequired,
   countries: PropTypes.arrayOf(PropTypes.string).isRequired,
   dateRange: PropTypes.arrayOf(PropTypes.instanceOf(Date)).isRequired,
   onXScaleReady: PropTypes.func,
+  selectedMonthKey: PropTypes.string,
+  onMonthChange: PropTypes.func,
 };
