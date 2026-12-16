@@ -449,10 +449,8 @@ const CalendarPage = () => {
     const alternateShort = event.extendedProps?.alternateOrganizerShortName ||
                            event.extendedProps?.alternateOrganizerName?.substring(0, 8) ||
                            '';
-    // Format as "OWNER|ALTER" if alternate exists, otherwise just "OWNER"
-    const organizerShort = alternateShort
-                          ? `${ownerShort}|${alternateShort}`
-                          : ownerShort;
+    // Hosting organizer (alternateOrg) overrides Owner on display
+    const organizerShort = alternateShort || ownerShort;
     const eventShortTitle = event.extendedProps?.shortTitle ||
                            event.title?.substring(0, 15) ||
                            '';
