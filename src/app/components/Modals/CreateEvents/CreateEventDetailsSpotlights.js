@@ -40,7 +40,7 @@ const BASE_SPOTLIGHT_OPTIONS = [
 // Additional spotlight types (for single/non-repeating events only)
 const SINGLE_EVENT_SPOTLIGHT_OPTIONS = [
   { value: 'orchestra', label: 'Orchestra', color: 'success', maxLength: 19, requiresName: true },
-  { value: 'note', label: 'Special Note', color: 'default', maxLength: 19, requiresName: true },
+  { value: 'note', label: 'Special Note', color: 'default', maxLength: 40, requiresName: true },
   { value: 'canceled', label: 'Canceled', color: 'error', maxLength: 19, requiresName: false }
 ];
 
@@ -183,10 +183,17 @@ const CreateEventDetailsSpotlights = forwardRef(({ eventData, setEventData, isMu
           : 'Add spotlights to highlight special aspects of this event. You can also mark the event as canceled.'}
       </Typography>
 
-      {/* Current Spotlights Display */}
+      {/* Current Spotlights Display — sorted: DJ/Inst/Perf → Note → Orch → Canceled */}
       {spotlights.length > 0 && (
         <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-          {spotlights.map((spotlight, index) => {
+          {[...spotlights]
+            .map((s, i) => ({ ...s, _origIdx: i }))
+            .sort((a, b) => {
+              const order = { dj: 0, instructor: 1, performer: 2, note: 3, orchestra: 4, canceled: 5 };
+              return (order[a.type] ?? 3) - (order[b.type] ?? 3);
+            })
+            .map((spotlight) => {
+            const index = spotlight._origIdx;
             const option = getSpotlightOption(spotlight.type);
             return (
               <Chip
