@@ -517,11 +517,11 @@ const BostonCalendarPage = () => {
                       </span>
                     );
                   }
-                  // Note: not rendered on tiles by design (TIEMPO-439).
                 }
 
                 // Orchestra gets its own row
                 const hasOrchestra = featureData?.orchestra && !featureData?.isCanceled;
+                const hasNotes = featureData?.notes?.length > 0 && !featureData?.isCanceled;
 
                 return (
                   <>
@@ -530,7 +530,7 @@ const BostonCalendarPage = () => {
                       fontSize: '0.65rem',
                       fontWeight: 'normal',
                       lineHeight: '1.1',
-                      flex: hasOrchestra ? 0 : 1,
+                      flex: (hasOrchestra || hasNotes) ? 0 : 1,
                       color: '#555',
                       display: 'flex',
                       alignItems: 'center',
@@ -548,6 +548,19 @@ const BostonCalendarPage = () => {
                         {event.title}
                       </span>
                     </div>
+                    {/* Row 2b: Special Notes */}
+                    {hasNotes && featureData.notes.map((n, i) => (
+                      <div key={`note-${i}`} style={{
+                        fontSize: '0.6rem',
+                        fontStyle: 'italic',
+                        color: '#555',
+                        lineHeight: '1.1',
+                        marginTop: '1px',
+                        paddingLeft: '2px'
+                      }}>
+                        📝 {n.name}
+                      </div>
+                    ))}
                     {/* Row 3: Orchestra - inverted style */}
                     {hasOrchestra && (
                       <div style={{
@@ -783,11 +796,11 @@ const BostonCalendarPage = () => {
                       </span>
                     );
                   }
-                  // Note: not rendered on tiles by design (TIEMPO-439).
                 }
 
                 // Orchestra gets its own row
                 const hasOrchestra = featureData?.orchestra && !featureData?.isCanceled;
+                const hasNotes = featureData?.notes?.length > 0 && !featureData?.isCanceled;
 
                 return (
                   <>
@@ -813,6 +826,19 @@ const BostonCalendarPage = () => {
                         {event.title}
                       </span>
                     </div>
+                    {/* Row 2b: Special Notes */}
+                    {hasNotes && featureData.notes.map((n, i) => (
+                      <div key={`note-${i}`} style={{
+                        fontSize: '0.65rem',
+                        fontStyle: 'italic',
+                        color: '#555',
+                        lineHeight: '1.2',
+                        marginTop: '1px',
+                        paddingLeft: '2px'
+                      }}>
+                        📝 {n.name}
+                      </div>
+                    ))}
                     {/* Row 3: Orchestra - inverted style */}
                     {hasOrchestra && (
                       <div style={{
