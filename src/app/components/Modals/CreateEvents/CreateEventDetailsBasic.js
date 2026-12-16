@@ -1,5 +1,6 @@
-import React, { useEffect, useContext, useState, useMemo } from 'react';
-import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Tooltip } from '@mui/material';
+import React, { useEffect, useContext, useState, useMemo, useRef } from 'react';
+import { Box, Typography, FormControl, TextField, Grid, CircularProgress, Alert, Autocomplete, FormControlLabel, Checkbox, Tooltip, Collapse } from '@mui/material';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -18,6 +19,23 @@ import PropTypes from 'prop-types';
 // (BE never had it); DayWorkshop dropped (deprecated — Workshop covers both
 // short and long durations now).
 const FOR_BEGINNERS_ELIGIBLE = new Set(['Class', 'Workshop']);
+
+const FOR_BEGINNERS_KW = [
+  'beginner class', 'beginner tango', 'beginner series', 'beginner course',
+  'beginner workshop', 'for beginners', 'intro tango', 'beginning tango',
+  'new to tango', 'newcomer class', 'newcomers class',
+];
+const BEGINNER_FRIENDLY_KW = [
+  'beginner friendly', 'beginner-friendly', 'all levels', 'newcomers welcome',
+  'beginners welcome', 'welcoming to', 'open to all',
+];
+function scanBeginnerText(text) {
+  const lower = (text || '').toLowerCase();
+  return {
+    forBeginners: FOR_BEGINNERS_KW.some(kw => lower.includes(kw)),
+    beginnerFriendly: BEGINNER_FRIENDLY_KW.some(kw => lower.includes(kw)),
+  };
+}
 
 const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, organizer = null, onTimeModified = null }) => {
   const allCategories = useCategories(); // Fetch categories
@@ -57,6 +75,36 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
       setEventData((prev) => ({ ...prev, forBeginners: false }));
     }
   }, [eventData.categoryFirst, eventData.forBeginners, setEventData]);
+
+  // Audience flags: auto-scan + user override tracking
+  const [autoAlert, setAutoAlert] = useState({ forBeginners: false, beginnerFriendly: false });
+  const audienceOverride = useRef({ forBeginners: false, beginnerFriendly: false });
+
+  useEffect(() => {
+    const combined = `${eventData.title || ''} ${eventData.description || ''}`;
+    const detected = scanBeginnerText(combined);
+    const updates = {};
+    const alerts = { ...autoAlert };
+    let changed = false;
+    for (const flag of ['forBeginners', 'beginnerFriendly']) {
+      if (detected[flag] && !eventData[flag] && !audienceOverride.current[flag]) {
+        updates[flag] = true;
+        alerts[flag] = true;
+        changed = true;
+      }
+    }
+    if (changed) {
+      setEventData(prev => ({ ...prev, ...updates }));
+      setAutoAlert(alerts);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventData.title, eventData.description]);
+
+  const handleAudienceFlag = (flag, checked) => {
+    audienceOverride.current[flag] = true;
+    setAutoAlert(prev => ({ ...prev, [flag]: false }));
+    setEventData(prev => ({ ...prev, [flag]: checked }));
+  };
   
   // TIEMPO-302: Don't set venue input value - let Autocomplete handle display
   // Setting venueInputValue causes filtering which limits the dropdown to matching venues only
@@ -633,7 +681,61 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
         </Grid>
 
       </Grid>
-      {/* forBeginners + beginnerFriendly moved to Other tab (Categories & Audience) */}
+      {/* Audience Flags */}
+      <Box sx={{ mt: 2, mb: 1 }}>
+        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>Audience</Typography>
+        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={Boolean(eventData.forBeginners)}
+                  onChange={e => handleAudienceFlag('forBeginners', e.target.checked)}
+                  color="success"
+                />
+              }
+              label="For Beginners Only"
+            />
+            <Tooltip arrow title="Exclusively for beginners — shows ONLY in the Beginner tab, NOT in Local.">
+              <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
+            </Tooltip>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={Boolean(eventData.beginnerFriendly)}
+                  onChange={e => handleAudienceFlag('beginnerFriendly', e.target.checked)}
+                  color="info"
+                />
+              }
+              label="Beginner Friendly"
+            />
+            <Tooltip arrow title="Welcomes beginners but not exclusively for them — shows in both Local and Beginner tabs.">
+              <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
+            </Tooltip>
+          </Box>
+        </Box>
+
+        {/* forBeginners warning — prominent, not just a tooltip */}
+        <Collapse in={Boolean(eventData.forBeginners)}>
+          <Alert severity="warning" sx={{ mt: 1 }}>
+            <strong>For Beginners Only</strong> — this event will <strong>not</strong> appear in the Local calendar. It will only show on the <strong>Beginner</strong> page.
+          </Alert>
+        </Collapse>
+
+        {/* Auto-scan alerts */}
+        <Collapse in={autoAlert.forBeginners} sx={{ mt: 0.5 }}>
+          <Alert severity="info" onClose={() => { audienceOverride.current.forBeginners = true; setAutoAlert(p => ({ ...p, forBeginners: false })); }}>
+            Auto-detected: &ldquo;For Beginners Only&rdquo; flagged from your title or description. Uncheck above to remove.
+          </Alert>
+        </Collapse>
+        <Collapse in={autoAlert.beginnerFriendly} sx={{ mt: 0.5 }}>
+          <Alert severity="info" onClose={() => { audienceOverride.current.beginnerFriendly = true; setAutoAlert(p => ({ ...p, beginnerFriendly: false })); }}>
+            Auto-detected: &ldquo;Beginner Friendly&rdquo; flagged from your title or description. Uncheck above to remove.
+          </Alert>
+        </Collapse>
+      </Box>
 
       {/* Description Input */}
       <FormControl fullWidth sx={{ mt: 2 }}>
