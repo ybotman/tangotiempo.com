@@ -19,6 +19,9 @@ import PropTypes from 'prop-types';
 // (BE never had it); DayWorkshop dropped (deprecated — Workshop covers both
 // short and long durations now).
 const FOR_BEGINNERS_ELIGIBLE = new Set(['Class', 'Workshop']);
+// Categories that are incompatible with forBeginners — disabled in dropdown
+// when forBeginners is checked, and auto-clear forBeginners if selected.
+const FOR_BEGINNERS_INELIGIBLE = new Set(['Marathon', 'Encuentro', 'Festival']);
 
 const FOR_BEGINNERS_KW = [
   'beginner class', 'beginner tango', 'beginner series', 'beginner course',
@@ -511,6 +514,9 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
           <Autocomplete
             options={categories}
             getOptionLabel={(option) => option.categoryName || ''}
+            getOptionDisabled={(option) =>
+              eventData.forBeginners && FOR_BEGINNERS_INELIGIBLE.has(option.categoryName)
+            }
             value={selectedCategory}
             onChange={(event, newValue) => {
               setEventData(prevData => ({
@@ -680,62 +686,63 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
           </FormControl>
         </Grid>
 
+        {/* Audience Flags — right of Cost */}
+        <Grid item xs={12} md={6}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>Audience</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={Boolean(eventData.forBeginners)}
+                    onChange={e => handleAudienceFlag('forBeginners', e.target.checked)}
+                    color="success"
+                  />
+                }
+                label="For Beginners Only"
+              />
+              <Tooltip arrow title="Exclusively for beginners — shows ONLY in the Beginner tab, NOT in Local. Disables Marathon, Encuentro, Festival.">
+                <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
+              </Tooltip>
+            </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={Boolean(eventData.beginnerFriendly)}
+                    onChange={e => handleAudienceFlag('beginnerFriendly', e.target.checked)}
+                    color="info"
+                  />
+                }
+                label="Beginner Friendly"
+              />
+              <Tooltip arrow title="Welcomes beginners but not exclusively — shows in both Local and Beginner tabs.">
+                <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
+              </Tooltip>
+            </Box>
+          </Box>
+        </Grid>
+
+        {/* Audience alerts — full width */}
+        <Grid item xs={12}>
+          <Collapse in={Boolean(eventData.forBeginners)}>
+            <Alert severity="warning">
+              <strong>For Beginners Only</strong> — this event will <strong>not</strong> appear in the Local calendar. It will only show on the <strong>Beginner</strong> page.
+            </Alert>
+          </Collapse>
+          <Collapse in={autoAlert.forBeginners} sx={{ mt: 0.5 }}>
+            <Alert severity="info" onClose={() => { audienceOverride.current.forBeginners = true; setAutoAlert(p => ({ ...p, forBeginners: false })); }}>
+              Auto-detected: &ldquo;For Beginners Only&rdquo; flagged from your title or description. Uncheck to remove.
+            </Alert>
+          </Collapse>
+          <Collapse in={autoAlert.beginnerFriendly} sx={{ mt: 0.5 }}>
+            <Alert severity="info" onClose={() => { audienceOverride.current.beginnerFriendly = true; setAutoAlert(p => ({ ...p, beginnerFriendly: false })); }}>
+              Auto-detected: &ldquo;Beginner Friendly&rdquo; flagged from your title or description. Uncheck to remove.
+            </Alert>
+          </Collapse>
+        </Grid>
+
       </Grid>
-      {/* Audience Flags */}
-      <Box sx={{ mt: 2, mb: 1 }}>
-        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>Audience</Typography>
-        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={Boolean(eventData.forBeginners)}
-                  onChange={e => handleAudienceFlag('forBeginners', e.target.checked)}
-                  color="success"
-                />
-              }
-              label="For Beginners Only"
-            />
-            <Tooltip arrow title="Exclusively for beginners — shows ONLY in the Beginner tab, NOT in Local.">
-              <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
-            </Tooltip>
-          </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={Boolean(eventData.beginnerFriendly)}
-                  onChange={e => handleAudienceFlag('beginnerFriendly', e.target.checked)}
-                  color="info"
-                />
-              }
-              label="Beginner Friendly"
-            />
-            <Tooltip arrow title="Welcomes beginners but not exclusively for them — shows in both Local and Beginner tabs.">
-              <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
-            </Tooltip>
-          </Box>
-        </Box>
-
-        {/* forBeginners warning — prominent, not just a tooltip */}
-        <Collapse in={Boolean(eventData.forBeginners)}>
-          <Alert severity="warning" sx={{ mt: 1 }}>
-            <strong>For Beginners Only</strong> — this event will <strong>not</strong> appear in the Local calendar. It will only show on the <strong>Beginner</strong> page.
-          </Alert>
-        </Collapse>
-
-        {/* Auto-scan alerts */}
-        <Collapse in={autoAlert.forBeginners} sx={{ mt: 0.5 }}>
-          <Alert severity="info" onClose={() => { audienceOverride.current.forBeginners = true; setAutoAlert(p => ({ ...p, forBeginners: false })); }}>
-            Auto-detected: &ldquo;For Beginners Only&rdquo; flagged from your title or description. Uncheck above to remove.
-          </Alert>
-        </Collapse>
-        <Collapse in={autoAlert.beginnerFriendly} sx={{ mt: 0.5 }}>
-          <Alert severity="info" onClose={() => { audienceOverride.current.beginnerFriendly = true; setAutoAlert(p => ({ ...p, beginnerFriendly: false })); }}>
-            Auto-detected: &ldquo;Beginner Friendly&rdquo; flagged from your title or description. Uncheck above to remove.
-          </Alert>
-        </Collapse>
-      </Box>
 
       {/* Description Input */}
       <FormControl fullWidth sx={{ mt: 2 }}>
