@@ -7,7 +7,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 import useCategories from '@/hooks/useCategories'; // Import the categories hook
 import { useVenues } from '@/hooks/useVenues'; // Use the new venue-specific hook
-// TIEMPO-388: useOrganizers moved to CreateEventDetailsGrants.js
+import { useOrganizers } from '@/hooks/useOrganizers'; // Hosting organizer picker
 import { AuthContext } from '@/contexts/AuthContext'; // Import Auth context
 import { useGeoLocation } from '@/contexts/GeoLocationContext'; // TIEMPO-276: Import location context for debugging
 import VenueModal from '@/components/Modals/Venues/VenueModal'; // TIEMPO-290: Import full venue modal
@@ -56,7 +56,12 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
   const { venues, loading: loadingVenues, error: errorVenues, fetchVenues } = useVenues();
   const { savedLocation, currentLocation } = useGeoLocation(); // TIEMPO-276: Get location for venue context
   const { user, selectedRole } = useContext(AuthContext); // Get current user info and selected role
-  // TIEMPO-388: organizers moved to CreateEventDetailsGrants.js
+  // Hosting organizer: filtered by map location (same radius as venues)
+  const { organizers: hostingOrgs, loading: loadingHostingOrgs } = useOrganizers();
+  const selectedHostingOrg = useMemo(() => {
+    if (!eventData.alternateOrganizerID) return null;
+    return hostingOrgs.find(o => o._id === eventData.alternateOrganizerID) || null;
+  }, [eventData.alternateOrganizerID, hostingOrgs]);
   const [filteredVenues, setFilteredVenues] = useState([]); // State for filtered venues
   const [venueInputValue, setVenueInputValue] = useState(''); // Track input for search ahead
   const [isVenueReady, setIsVenueReady] = useState(false); // Track if venue select is ready
@@ -686,20 +691,21 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
           </FormControl>
         </Grid>
 
-        {/* Audience Flags — right of Cost */}
+        {/* Audience Flags — right of Cost (no title, tight spacing) */}
         <Grid item xs={12} md={6}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>Audience</Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0, mt: 0.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               <FormControlLabel
+                sx={{ mb: 0 }}
                 control={
                   <Checkbox
+                    size="small"
                     checked={Boolean(eventData.forBeginners)}
                     onChange={e => handleAudienceFlag('forBeginners', e.target.checked)}
                     color="success"
                   />
                 }
-                label="For Beginners Only"
+                label={<Typography variant="body2">For Beginners Only</Typography>}
               />
               <Tooltip arrow title="Exclusively for beginners — shows ONLY in the Beginner tab, NOT in Local. Disables Marathon, Encuentro, Festival.">
                 <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
@@ -707,20 +713,81 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               <FormControlLabel
+                sx={{ mb: 0 }}
                 control={
                   <Checkbox
+                    size="small"
                     checked={Boolean(eventData.beginnerFriendly)}
                     onChange={e => handleAudienceFlag('beginnerFriendly', e.target.checked)}
                     color="info"
                   />
                 }
-                label="Beginner Friendly"
+                label={<Typography variant="body2">Beginner Friendly</Typography>}
               />
               <Tooltip arrow title="Welcomes beginners but not exclusively — shows in both Local and Beginner tabs.">
                 <HelpOutlineIcon fontSize="small" sx={{ color: 'text.secondary', cursor: 'help' }} />
               </Tooltip>
             </Box>
           </Box>
+        </Grid>
+
+        {/* Owner label (read-only) + Hosting Organizer dropdown */}
+        <Grid item xs={12} md={6}>
+          <TextField
+            size="small"
+            label="Owner Organizer"
+            value={eventData.ownerOrganizerShortName || eventData.ownerOrganizerName || ''}
+            InputProps={{ readOnly: true }}
+            fullWidth
+            sx={{ bgcolor: 'action.hover', mb: 1 }}
+          />
+        </Grid>
+        <Grid item xs={12} md={6}>
+          <Autocomplete
+            size="small"
+            options={hostingOrgs}
+            loading={loadingHostingOrgs}
+            value={selectedHostingOrg}
+            onChange={(_, newValue) => setEventData(prev => ({
+              ...prev,
+              alternateOrganizerID: newValue?._id || '',
+              alternateOrganizerName: newValue ? (newValue.fullName || newValue.shortName || '') : ''
+            }))}
+            getOptionLabel={(option) => {
+              if (!option || typeof option !== 'object') return '';
+              const name = option.fullName || option.organizerName || option.name || '';
+              const short = option.shortName || option.organizerShortName || '';
+              return short ? `${name} (${short})` : name;
+            }}
+            isOptionEqualToValue={(option, value) => option?._id === value?._id}
+            filterOptions={(options, { inputValue }) => {
+              const q = inputValue.toLowerCase();
+              return options.filter(o => {
+                const full = (o.fullName || o.organizerName || o.name || '').toLowerCase();
+                const short = (o.shortName || o.organizerShortName || '').toLowerCase();
+                return full.includes(q) || short.includes(q);
+              });
+            }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Hosting Organizer"
+                size="small"
+                helperText="Shown instead of Owner on the calendar (optional)"
+                InputProps={{
+                  ...params.InputProps,
+                  endAdornment: (
+                    <>
+                      {loadingHostingOrgs ? <CircularProgress color="inherit" size={16} /> : null}
+                      {params.InputProps.endAdornment}
+                    </>
+                  )
+                }}
+              />
+            )}
+            fullWidth
+            disablePortal
+          />
         </Grid>
 
         {/* Audience alerts — full width */}

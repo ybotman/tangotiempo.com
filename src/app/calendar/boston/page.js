@@ -316,10 +316,8 @@ const BostonCalendarPage = () => {
     const alternateShort = event.extendedProps?.alternateOrganizerShortName ||
                            event.extendedProps?.alternateOrganizerName?.substring(0, 8) ||
                            '';
-    // Format as "OWNER|ALTER" if alternate exists, otherwise just "OWNER"
-    const organizerShort = alternateShort
-                          ? `${ownerShort}|${alternateShort}`
-                          : ownerShort;
+    // Hosting organizer (alternateOrg) overrides Owner on display
+    const organizerShort = alternateShort || ownerShort;
 
     // Get venue short title (BOLD text) - uses shortTitle field like main calendar
     const eventShortTitle = event.extendedProps?.shortTitle ||
