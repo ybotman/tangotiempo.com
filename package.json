@@ -1,6 +1,6 @@
 {
   "name": "tangotiempo",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "private": true,
   "proxy": "http://localhost:3010",
   "type": "module",
@@ -13,6 +13,7 @@
     "snyk": "snyk test",
     "prep": "prettier --write . && npm run eslint && npm run build",
     "cleanall": "npm cache clean --force && rm -rf node_modules package-lock.json && npm install && depcheck && npm run prep",
+    "test:unit": "node --test 'src/__tests__/*.test.mjs'",
     "cypress:open": "cypress open",
     "cypress:run": "cypress run",
     "cypress:run:local": "CYPRESS_BASE_URL=http://localhost:3001 cypress run",

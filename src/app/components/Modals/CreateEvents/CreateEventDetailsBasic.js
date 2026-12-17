@@ -40,7 +40,7 @@ function scanBeginnerText(text) {
   };
 }
 
-const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, organizer = null, onTimeModified = null }) => {
+const CreateEventDetailsBasic = ({ eventData, setEventData, onTimeModified = null }) => {
   const allCategories = useCategories(); // Fetch categories
   // TIEMPO-440: Filter out DayWorkshop (deprecated — Workshop covers both
   // short and long durations), Trip, and Unknown.
@@ -55,9 +55,11 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
   // Fetch venues within user's map center range - same as calendar view
   const { venues, loading: loadingVenues, error: errorVenues, fetchVenues } = useVenues();
   const { savedLocation, currentLocation } = useGeoLocation(); // TIEMPO-276: Get location for venue context
-  const { user, selectedRole } = useContext(AuthContext); // Get current user info and selected role
-  // Hosting organizer: filtered by map location (same radius as venues)
-  const { organizers: hostingOrgs, loading: loadingHostingOrgs } = useOrganizers();
+  const { selectedRole } = useContext(AuthContext);
+  // Hosting organizer: skip location filter so all active organizers appear.
+  // Without skipLocationFilter the hook adds geo params that cause BE exact-match
+  // to return 0 results (and an empty [] gets cached, locking it out permanently).
+  const { organizers: hostingOrgs, loading: loadingHostingOrgs } = useOrganizers({ skipLocationFilter: true });
   const selectedHostingOrg = useMemo(() => {
     if (!eventData.alternateOrganizerID) return null;
     return hostingOrgs.find(o => o._id === eventData.alternateOrganizerID) || null;
@@ -159,46 +161,18 @@ const CreateEventDetailsBasic = ({ eventData, setEventData, editMode = false, or
     setFilteredVenues(filtered);
   }, [venues, venueInputValue]);
   
-  // TIEMPO-325: Track if we've set the initial default organizer for RO
-  const [hasSetInitialOrganizer, setHasSetInitialOrganizer] = useState(false);
-
-  // Set owner organizer info from user context when component mounts (only for RegionalOrganizer)
-  // TIEMPO-325: Only set default ONCE on mount, don't override user selections
+  // Issue 3 diagnostic: log owner organizer field values whenever they change so
+  // we can trace which code path last set them (Basic renders after Modal effect runs).
   useEffect(() => {
-    if (selectedRole === 'RegionalOrganizer' &&
-        user &&
-        user.backendInfo?.regionalOrganizerInfo?.organizerId &&
-        !hasSetInitialOrganizer &&
-        !eventData.ownerOrganizerID) { // Only set if not already set
-      // Extract organizer information
-      const orgInfo = user.backendInfo.regionalOrganizerInfo;
-      const orgId = user.backendInfo.regionalOrganizerInfo.organizerId;
-      const orgName = user.backendInfo.regionalOrganizerInfo.organizerName ||
-                     (user.backendInfo.localUserInfo &&
-                      `${user.backendInfo.localUserInfo.firstName || ''} ${user.backendInfo.localUserInfo.lastName || ''}`.trim());
-
-
-      // Check if all required flags are set for the regionalOrganizerInfo
-      const allFlagsEnabled = orgInfo.isActive && orgInfo.isEnabled && orgInfo.isApproved;
-      if (!allFlagsEnabled) {
-        console.warn('Regional organizer flags not all enabled - this will cause permission issues when creating events');
-      }
-
-      // Use the fetched organizer data if available
-      const organizerData = organizer || orgInfo;
-      const shortName = organizerData?.shortName || organizerData?.fullName || orgName || 'Event Organizer';
-
-      setEventData(prevData => ({
-        ...prevData,
-        // Owner Organizer data is set automatically from the current user's organization
-        ownerOrganizerID: orgId,
-        ownerOrganizerName: orgName || orgInfo.fullName || user.displayName || 'Your Organization',
-        ownerOrganizerShortName: shortName
-      }));
-
-      setHasSetInitialOrganizer(true);
+    if (selectedRole === 'RegionalOrganizer' && eventData.ownerOrganizerID) {
+      console.log('[Issue3][Basic] owner organizer in eventData:', {
+        ownerOrganizerID: eventData.ownerOrganizerID,
+        ownerOrganizerName: eventData.ownerOrganizerName,
+        ownerOrganizerShortName: eventData.ownerOrganizerShortName,
+      });
     }
-  }, [user, selectedRole, organizer, setEventData, hasSetInitialOrganizer, eventData.ownerOrganizerID]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventData.ownerOrganizerID, eventData.ownerOrganizerName, eventData.ownerOrganizerShortName]);
 
   // Category change is now handled inline in the Autocomplete component
 
