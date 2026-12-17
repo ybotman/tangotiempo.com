@@ -188,7 +188,13 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
           venueName: eventToEdit.venueName || eventToEdit.locationName || '',
           locationID: eventToEdit.locationID || eventToEdit.venueId || eventToEdit.venueID || '',
           locationName: eventToEdit.locationName || eventToEdit.venueName || '',
-          
+
+          // TZ-07: venueTimezone MUST be loaded from the stored event in edit mode.
+          // Without this, the validator added in TZ-06 (PR #401) blocks every edit
+          // because eventData.venueTimezone stays null even when the venue has one.
+          venueTimezone: eventToEdit.venueTimezone || null,
+          venueTimezoneAbbr: eventToEdit.venueTimezoneAbbr || null,
+
           // Venue coordinates if available
           venueLatitude: eventToEdit.venueGeolocation?.coordinates?.[1] || '',
           venueLongitude: eventToEdit.venueGeolocation?.coordinates?.[0] || '',
