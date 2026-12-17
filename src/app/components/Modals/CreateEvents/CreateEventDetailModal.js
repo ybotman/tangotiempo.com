@@ -714,11 +714,18 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
       })();
 
       // Apply defaults for optional fields
+      // RR-01: when effectiveIsRepeating is false, null ALL recurrence fields regardless
+      // of what is in state (belt-and-suspenders in case toggle-time clear was missed).
+      const effectiveIsRepeating = isMultiDay ? false : eventData.isRepeating;
       const eventDataWithDefaults = {
         ...eventData,
         // TIEMPO-362: Force isRepeating=false for multi-day events (festivals, marathons)
-        isRepeating: isMultiDay ? false : eventData.isRepeating,
-        recurrenceRule: isMultiDay ? null : eventData.recurrenceRule,
+        isRepeating: effectiveIsRepeating,
+        recurrenceRule: effectiveIsRepeating ? (eventData.recurrenceRule || null) : null,
+        recurrenceType: effectiveIsRepeating ? (eventData.recurrenceType || null) : null,
+        recurrenceDays: effectiveIsRepeating ? (eventData.recurrenceDays || []) : [],
+        recurrenceCount: effectiveIsRepeating ? (eventData.recurrenceCount || null) : null,
+        recurrenceEndDate: effectiveIsRepeating ? (eventData.recurrenceEndDate || null) : null,
         masteredRegionName: eventData.masteredRegionName || (user?.backendInfo?.localUserInfo?.userDefaults?.region?.name || 'Default Region'),
         categoryFirst: eventData.categoryFirst || 'Other',
         selectedRole: selectedRole, // Add selectedRole for backend validation
@@ -780,10 +787,22 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
   };
 
   const handleToggleRepeating = () => {
-    setEventData((prevData) => ({
-      ...prevData,
-      isRepeating: !prevData.isRepeating,
-    }));
+    setEventData((prevData) => {
+      const turningOff = prevData.isRepeating;
+      return {
+        ...prevData,
+        isRepeating: !prevData.isRepeating,
+        // RR-01: clear recurrence fields immediately when toggling OFF so they
+        // don't survive into the payload if the user saves without re-enabling.
+        ...(turningOff ? {
+          recurrenceRule: '',
+          recurrenceType: '',
+          recurrenceDays: [],
+          recurrenceCount: null,
+          recurrenceEndDate: null,
+        } : {}),
+      };
+    });
     // If turning off repeating and we're on the repeating tab, go back to basic
     if (eventData.isRepeating && currentTab === 'repeating') {
       setCurrentTab('basic');
