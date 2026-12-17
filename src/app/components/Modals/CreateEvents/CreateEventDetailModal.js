@@ -767,7 +767,9 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
       }
     } catch (error) {
       console.error('Error saving event:', error);
-      setSaveError(error.message || 'Error saving event');
+      // Prefer the API's error body (Fulton: venueID/timezone 400s include user-readable message)
+      const apiError = error.response?.data?.error;
+      setSaveError(apiError || error.message || 'Error saving event');
     } finally {
       setSaving(false);
     }
