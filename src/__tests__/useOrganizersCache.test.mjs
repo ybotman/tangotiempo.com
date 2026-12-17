@@ -56,8 +56,51 @@ function getCachedOrganizersFixed(ls, now) {
   } catch { return null; }
 }
 
+// --- Mirrors the CURRENT (fixed) fetch decision logic from useOrganizers.js ---
+// The hook skips cache when skipLocationFilter=true (dropdown always needs fresh data)
+// and uses cache only when skipLocationFilter=false AND cache is non-empty + fresh.
+function shouldFetchOrganizers(ls, now, skipLocationFilter) {
+  if (skipLocationFilter) return true; // always fetch for dropdown — bypass cache
+  const cached = getCachedOrganizersFixed(ls, now);
+  return cached === null; // fetch only when cache is a miss
+}
+
 let ls;
 beforeEach(() => { ls = makeLocalStorage(); });
+
+// ---- HO-01 cold-cache: Quinn's specific cases --------------------------------
+
+describe('HO-01 cold-cache: Hosting Organizer dropdown after localStorage.removeItem', () => {
+
+  test('cold cache (no key) with skipLocationFilter=true always triggers fetch', () => {
+    // Simulates: user removes organizers_data from localStorage without page reload, then opens form.
+    // The hosting org dropdown uses skipLocationFilter=true → should always fetch.
+    const result = shouldFetchOrganizers(ls, NOW, true);
+    assert.equal(result, true, 'skipLocationFilter=true must always fetch regardless of cache state');
+  });
+
+  test('cold cache (no key) with skipLocationFilter=false also triggers fetch', () => {
+    const result = shouldFetchOrganizers(ls, NOW, false);
+    assert.equal(result, true, 'missing cache must trigger fetch');
+  });
+
+  test('stale-empty [] cache with skipLocationFilter=true still triggers fetch', () => {
+    // This is the HO-01 scenario: stale [] was cached (pre-fix), user clears and reopens.
+    ls.setItem('organizers_data', JSON.stringify([]));
+    ls.setItem('organizers_timestamp', WITHIN_EXPIRY.toString());
+    const result = shouldFetchOrganizers(ls, NOW, true);
+    assert.equal(result, true, 'skipLocationFilter=true bypasses even a fresh non-empty cache');
+  });
+
+  test('populated cache with skipLocationFilter=false uses cache (no fetch)', () => {
+    const data = [{ _id: 'org1', fullName: 'Boston Tango Orchestra' }];
+    ls.setItem('organizers_data', JSON.stringify(data));
+    ls.setItem('organizers_timestamp', WITHIN_EXPIRY.toString());
+    const result = shouldFetchOrganizers(ls, NOW, false);
+    assert.equal(result, false, 'valid non-empty cache should be used (no redundant fetch)');
+  });
+
+});
 
 // ---- Bug characterisation (these tests assert the BUG, not the desired state) ----
 

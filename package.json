@@ -1,6 +1,6 @@
 {
   "name": "tangotiempo",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "private": true,
   "proxy": "http://localhost:3010",
   "type": "module",
