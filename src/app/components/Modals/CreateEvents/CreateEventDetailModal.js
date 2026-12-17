@@ -18,6 +18,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { validateEventCategoryRules } from '@/utils/eventCategoryValidation'; // TIEMPO-291
+import { validateCreateEvent } from '@/utils/validateCreateEvent';
 
 // TIEMPO-246: Configure dayjs for venue timezone support
 dayjs.extend(utc);
@@ -50,17 +51,15 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
   const [currentTab, setCurrentTab] = useState('basic');
   const spotlightsRef = useRef(null);
 
-  // TIEMPO-246: Helper function to get default start time in VENUE timezone
+  // TIEMPO-246: Helper function to get default start time in VENUE timezone.
+  // Returns null when venueTimezone is unknown — silent NY fallback removed (TZ-06).
   const getDefaultStartTime = (date, venueTimezone) => {
-    // Use venue timezone if available, fallback to NYC
-    const tz = venueTimezone || 'America/New_York';
-    
-    // Create date in venue timezone, not browser timezone
-    const selectedDay = date ? dayjs.tz(date, tz) : dayjs.tz(undefined, tz);
+    if (!venueTimezone) return null;
+
+    const selectedDay = date ? dayjs.tz(date, venueTimezone) : dayjs.tz(undefined, venueTimezone);
     const sevenPM = selectedDay.hour(19).minute(0).second(0);
-    const now = dayjs.tz(undefined, tz);
-    
-    // If current time is past 7pm in venue timezone, use tomorrow at 7pm
+    const now = dayjs.tz(undefined, venueTimezone);
+
     if (now.isAfter(sevenPM)) {
       return sevenPM.add(1, 'day');
     }
@@ -70,7 +69,7 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
   // Helper function to get initial event data for CREATE mode
   const getInitialEventData = (date, location, city, venueTimezone) => {
     const startDate = getDefaultStartTime(date, venueTimezone);
-    const endDate = startDate.add(3, 'hour');
+    const endDate = startDate ? startDate.add(3, 'hour') : null;
     
     return {
       title: '',
@@ -302,12 +301,43 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, selectedLocation, selectedDate, editMode, eventToEdit, selectedRole, user]);
 
-  // Fetch organizer data when modal is open in create mode and user is RO
+  // Fetch organizer data when modal is open in create mode and user is RO.
+  // Issue 3 diagnostic: log which doc comes back so we can confirm identity.
   useEffect(() => {
     if (open && !editMode && user?.backendInfo?.regionalOrganizerInfo?.organizerId) {
-      fetchOrganizerById(user.backendInfo.regionalOrganizerInfo.organizerId);
+      const orgId = user.backendInfo.regionalOrganizerInfo.organizerId;
+      console.log('[Issue3] fetchOrganizerById called with id:', orgId);
+      fetchOrganizerById(orgId);
     }
   }, [open, editMode, user, fetchOrganizerById]);
+
+  // Issue 3 diagnostic: log the organizer doc once it resolves so we can verify
+  // whether id/fullName/shortName match the user's RO account.
+  // Issue 3 fix: once organizer doc arrives, write all three identity fields
+  // from the SAME doc so they're always consistent.  Basic's hasSetInitialOrganizer
+  // guards are removed — the Modal owns this initialization.
+  useEffect(() => {
+    if (!organizer) return;
+    console.log('[Issue3] organizer resolved:', {
+      _id: organizer._id,
+      fullName: organizer.fullName,
+      shortName: organizer.shortName,
+      organizerName: organizer.organizerName,
+    });
+    if (!editMode && open && selectedRole === 'RegionalOrganizer') {
+      setEventData(prev => {
+        // Don't clobber explicit user edits
+        if (prev.ownerOrganizerID && prev.ownerOrganizerID !== organizer._id) return prev;
+        const resolved = {
+          ownerOrganizerID: organizer._id,
+          ownerOrganizerName: organizer.fullName || organizer.organizerName || '',
+          ownerOrganizerShortName: organizer.shortName || organizer.fullName || organizer.organizerName || '',
+        };
+        console.log('[Issue3] setting owner organizer from doc:', resolved);
+        return { ...prev, ...resolved };
+      });
+    }
+  }, [organizer, editMode, open, selectedRole, setEventData]);
 
   // Check if event is multi-day (long event like marathon/encuentro)
   // NOTE: Events that cross midnight (8pm-1am) are NOT multi-day — they're single evening events
@@ -339,14 +369,12 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
     }
   }, [isMultiDayEvent, eventData.isRepeating, currentTab]);
 
-  // TIEMPO-246: Recalculate event times when venue timezone changes
-  // Only recalculate if user hasn't manually modified the time fields
+  // TIEMPO-246: Recalculate event times when venue timezone changes.
+  // Only when in create mode and user hasn't manually modified the time fields.
   useEffect(() => {
     if (!editMode && eventData.venueTimezone && open && !hasUserModifiedTime) {
-      // Only recalculate if venue timezone has changed, we're in create mode,
-      // and user hasn't manually touched the time fields
       const newStartDate = getDefaultStartTime(selectedDate, eventData.venueTimezone);
-      const newEndDate = newStartDate.add(3, 'hour');
+      const newEndDate = newStartDate ? newStartDate.add(3, 'hour') : null;
 
       setEventData(prev => ({
         ...prev,
@@ -478,97 +506,9 @@ const CreateEventModal = ({ open, onClose, selectedDate, editMode = false, event
     return basicValidation && categoryValid && dateValid && hasRecurrenceType && hasRecurrenceDays && hasValidEndCondition;
   };
 
-  const validateEventData = () => {
-    const errors = [];
-
-    // Check required fields
-    if (!eventData.title || eventData.title.trim() === '') {
-      errors.push({ field: 'Title', message: 'Event title is required', required: true });
-    }
-
-    if ((!eventData.shortTitle || eventData.shortTitle.trim() === '') &&
-        (!eventData.shortName || eventData.shortName.trim() === '')) {
-      errors.push({ field: 'Short Title', message: 'Short title is required (max 15 characters)', required: true });
-    }
-
-    if (!eventData.startDate) {
-      errors.push({ field: 'Start Date', message: 'Event start date is required', required: true });
-    } else if (!eventData.startDate.isValid || !eventData.startDate.isValid()) {
-      errors.push({ field: 'Start Date', message: 'Start date is invalid. Please select a valid date.', required: true });
-    }
-
-    if (!eventData.endDate) {
-      errors.push({ field: 'End Date', message: 'Event end date is required', required: true });
-    } else if (!eventData.endDate.isValid || !eventData.endDate.isValid()) {
-      errors.push({ field: 'End Date', message: 'End date is invalid. Please select a valid date.', required: true });
-    }
-
-    // Check if end date is before start date (only if both dates are valid)
-    if (eventData.startDate && eventData.endDate &&
-        eventData.startDate.isValid && eventData.startDate.isValid() &&
-        eventData.endDate.isValid && eventData.endDate.isValid()) {
-      if (eventData.endDate.isBefore(eventData.startDate)) {
-        errors.push({ field: 'End Date', message: 'End date cannot be before start date', required: true });
-      }
-    }
-    
-    if (!eventData.categoryFirstId) {
-      errors.push({ field: 'Category', message: 'Please select a category for the event', required: true });
-    }
-    
-    if (!eventData.venueId) {
-      errors.push({ field: 'Venue', message: 'Please select a venue for the event', required: true });
-    }
-    
-    if (!eventData.description || eventData.description.trim() === '') {
-      errors.push({ field: 'Description', message: 'Event description is required', required: true });
-    }
-    
-    // Check recommended fields
-    if (!eventData.eventImage) {
-      errors.push({ field: 'image', message: 'Adding an image helps attract attendees', required: false });
-    }
-    
-    // Validate recurring event settings
-    if (eventData.isRepeating) {
-      if (!eventData.recurrenceType) {
-        errors.push({ field: 'Recurrence', message: 'Please select a recurrence type', required: true });
-      }
-      
-      if (eventData.recurrenceType === 'weekly' && (!eventData.recurrenceDays || eventData.recurrenceDays.length === 0)) {
-        errors.push({ field: 'Recurrence Days', message: 'Please select at least one day for weekly recurrence', required: true });
-      }
-      
-      // Validate end conditions
-      if (eventData.useEndDate) {
-        if (!eventData.recurrenceEndDate) {
-          errors.push({ field: 'End Date', message: 'Please specify when the recurring events should end', required: true });
-        } else {
-          const endDate = new Date(eventData.recurrenceEndDate);
-          const oneYearFromNow = new Date();
-          oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
-          if (endDate > oneYearFromNow) {
-            errors.push({ field: 'End Date', message: 'Recurring events cannot be scheduled more than 1 year in advance', required: true });
-          }
-        }
-      } else {
-        if (!eventData.recurrenceCount) {
-          errors.push({ field: 'Occurrences', message: 'Please specify how many times the event should repeat', required: true });
-        } else {
-          const count = parseInt(eventData.recurrenceCount);
-          if (eventData.recurrenceType === 'daily' && count > 8) {
-            errors.push({ field: 'Occurrences', message: 'Daily events cannot repeat more than 8 times', required: true });
-          } else if (eventData.recurrenceType === 'weekly' && count > 53) {
-            errors.push({ field: 'Occurrences', message: 'Weekly events cannot repeat more than 53 times', required: true });
-          } else if (eventData.recurrenceType === 'monthly' && count > 12) {
-            errors.push({ field: 'Occurrences', message: 'Monthly events cannot repeat more than 12 times', required: true });
-          }
-        }
-      }
-    }
-    
-    return errors;
-  };
+  // Validation delegated to the extracted utility (testable standalone).
+  // TZ-06: also blocks when venue has no timezone.
+  const validateEventData = () => validateCreateEvent(eventData);
 
   const handleSave = async (skipValidation = false) => {
     // Auto-add any pending spotlight the user typed but didn't click +

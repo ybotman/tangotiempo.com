@@ -35,9 +35,9 @@ export const useOrganizers = (options = {}) => {
         const now = Date.now();
         const cacheExpiry = 60 * 60 * 1000; // 1 hour cache expiry
 
-        // Check if the cache is valid and not expired
-        if (Array.isArray(parsedData) && now - timestamp < cacheExpiry) {
-// TIEMPO-276: Security cleanup - removed logging
+        // Check if the cache is valid, non-empty, and not expired.
+        // parsedData.length > 0: empty array is a stale/failed fetch result, not valid cache.
+        if (Array.isArray(parsedData) && parsedData.length > 0 && now - timestamp < cacheExpiry) {
           setOrganizers(parsedData);
           setFetchLoading(false);
           return true;
