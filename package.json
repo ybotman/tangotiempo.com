@@ -86,7 +86,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",
-    "@testing-library/jest-dom": "^8.0.0",
     "cypress": "^16.6.0",
     "cypress-fail-fast": "^7.1.1",
     "dotenv": "^17.2.2",
@@ -95,8 +94,6 @@
     "eslint-plugin-cypress": "^4.3.0",
     "eslint-plugin-react": "^7.37.2",
     "globals": "^15.11.0",
-    "jest": "^30.5.2",
-    "jest-environment-jsdom": "^30.5.2",
     "mochawesome": "^8.1.1",
     "mochawesome-merge": "^5.1.1",
     "mochawesome-report-generator": "^6.3.0",
