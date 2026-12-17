@@ -1135,16 +1135,25 @@ const CalendarPage = () => {
 
 // TIEMPO-276: Security cleanup - removed logging
   useEffect(() => {
+    let resizeTimer;
     const handleWindowResize = () => {
-      if (!calendarRef.current) return;
-      const calendarApi = calendarRef.current.getApi();
-      if (window.innerWidth >= 768) {
-        calendarApi.changeView('dayGrid8Week'); // Switch to 8-week view for large screens
-        setCurrentViewType('dayGrid8Week');
-      } else {
-        calendarApi.changeView('list21Days'); // Switch to List view for smaller screens
-        setCurrentViewType('list21Days');
-      }
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!calendarRef.current) return;
+        const calendarApi = calendarRef.current.getApi();
+        const activeView = calendarApi.view.type;
+        if (window.innerWidth >= 768) {
+          if (activeView !== 'dayGrid8Week') {
+            calendarApi.changeView('dayGrid8Week');
+            setCurrentViewType('dayGrid8Week');
+          }
+        } else {
+          if (activeView !== 'list21Days') {
+            calendarApi.changeView('list21Days');
+            setCurrentViewType('list21Days');
+          }
+        }
+      }, 150);
     };
 
     window.addEventListener('resize', handleWindowResize);
@@ -1152,6 +1161,7 @@ const CalendarPage = () => {
     // Cleanup listener on component unmount
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      clearTimeout(resizeTimer);
     };
   }, [calendarRef]); // Add calendarRef to the dependency array
 
