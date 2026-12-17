@@ -932,26 +932,37 @@ const BostonCalendarPage = () => {
 
   // Handle view changes based on window width
   useEffect(() => {
+    let resizeTimer;
     const handleWindowResize = () => {
-      const width = window.innerWidth;
-      const calendarApi = calendarRef.current?.getApi();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const width = window.innerWidth;
+        const calendarApi = calendarRef.current?.getApi();
+        if (!calendarApi) return;
+        const activeView = calendarApi.view.type;
 
-      if (width >= 768) {
-        calendarApi.changeView('dayGrid8Week'); // Switch to 8-week view for large screens
-        setCurrentViewType('dayGrid8Week');
-      } else {
-        // BUGFIX: When switching to list view, navigate to local today first
-        const today = new Date();
-        const localToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        calendarApi.gotoDate(localToday);
-        calendarApi.changeView('list21Days'); // Switch to List view for smaller screens
-        setCurrentViewType('list21Days');
-      }
+        if (width >= 768) {
+          if (activeView !== 'dayGrid8Week') {
+            calendarApi.changeView('dayGrid8Week');
+            setCurrentViewType('dayGrid8Week');
+          }
+        } else {
+          if (activeView !== 'list21Days') {
+            // Only navigate to today when transitioning desktop→mobile
+            const today = new Date();
+            const localToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            calendarApi.gotoDate(localToday);
+            calendarApi.changeView('list21Days');
+            setCurrentViewType('list21Days');
+          }
+        }
+      }, 150);
     };
 
     window.addEventListener('resize', handleWindowResize);
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      clearTimeout(resizeTimer);
     };
   }, [calendarRef, currentViewType]);
 
