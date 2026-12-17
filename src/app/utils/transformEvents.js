@@ -72,6 +72,8 @@ export function transformEvents(events) {
         ownerOrganizerID: event.ownerOrganizerID,
         grantedOrganizerID: event.grantedOrganizerID,
         alternateOrganizerID: event.alternateOrganizerID,
+        alternateOrganizerName: event.alternateOrganizerName,
+        alternateOrganizerShortName: event.alternateOrganizerShortName,
         ownerOrganizerName: event.ownerOrganizerName,
         featured: event.featured || event.isFeatured,
         isFeatured: event.isFeatured || event.featured,
